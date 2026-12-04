@@ -178,6 +178,11 @@ impl MessageDecrypter for Tls12Cipher {
         seq: u64,
     ) -> Result<InboundPlainMessage<'a>, rustls::Error> {
         let payload = &m.payload;
+        // A record shorter than the tag is invalid; without this check the
+        // length below underflows (panic in debug builds).
+        if payload.len() < CHACHAPOLY1305_OVERHEAD {
+            return Err(rustls::Error::DecryptError);
+        }
         let nonce: chacha20poly1305::Nonce = cipher::Nonce::new(&self.1, seq).0.into();
         let aad = cipher::make_tls12_aad(
             seq,
@@ -196,3 +201,27 @@ impl MessageDecrypter for Tls12Cipher {
 }
 
 const CHACHAPOLY1305_OVERHEAD: usize = 16;
+#[cfg(all(test, feature = "tls12"))]
+mod tests {
+    use super::*;
+
+    /// A TLS 1.2 ChaCha20-Poly1305 record shorter than the 16-byte tag must
+    /// fail with DecryptError, never underflow or panic.
+    #[test]
+    fn short_tls12_record_is_a_decrypt_error() {
+        let mut d = Tls12AeadAlgorithm::decrypter(
+            &Chacha20Poly1305,
+            AeadKey::from([7u8; 32]),
+            &[0u8; NONCE_LEN],
+        );
+        for len in 0..CHACHAPOLY1305_OVERHEAD {
+            let mut buf = alloc::vec![0u8; len];
+            let m = InboundOpaqueMessage::new(
+                ContentType::ApplicationData,
+                ProtocolVersion::TLSv1_2,
+                &mut buf,
+            );
+            assert!(matches!(d.decrypt(m, 0), Err(rustls::Error::DecryptError)));
+        }
+    }
+}
