@@ -1,9 +1,25 @@
 use paste::paste;
 use pki_types::{AlgorithmIdentifier, InvalidSignature, SignatureVerificationAlgorithm, alg_id};
 use rsa::pkcs1::DecodeRsaPublicKey;
+use rsa::traits::PublicKeyParts;
 use rsa::{PublicKey, pkcs1v15, pss};
 use sha2::{Sha256, Sha384, Sha512};
 use signature::Verifier;
+
+/// Smallest RSA modulus accepted for signature verification: 2048 bits, as in
+/// rustls's ring / aws-lc-rs providers (1024-bit RSA is breakable today).
+const MIN_RSA_BITS: u32 = 2048;
+/// Largest accepted modulus (bounds the verification cost a peer can force).
+const MAX_RSA_BITS: u32 = 8192;
+
+fn check_modulus_bits(key: &PublicKey) -> Result<(), InvalidSignature> {
+    let bits = key.n().bit_width();
+    if (MIN_RSA_BITS..=MAX_RSA_BITS).contains(&bits) {
+        Ok(())
+    } else {
+        Err(InvalidSignature)
+    }
+}
 
 macro_rules! impl_generic_rsa_verifer {
     (
@@ -34,6 +50,7 @@ macro_rules! impl_generic_rsa_verifer {
                     signature: &[u8],
                 ) -> Result<(), InvalidSignature> {
                         let public_key = PublicKey::from_pkcs1_der(public_key).map_err(|_| InvalidSignature)?;
+                        check_modulus_bits(&public_key)?;
                         let signature = <$signature>::try_from(signature).map_err(|_| InvalidSignature)?;
                         <$verifying_key>::new(public_key)
                             .verify(message, &signature)
@@ -89,3 +106,29 @@ impl_generic_rsa_verifer!(
     pss::VerifyingKey<Sha512>,
     pss::Signature
 );
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MSG: &[u8] = include_bytes!("../../tests/fixtures/rsa_msg.bin");
+
+    #[test]
+    fn rsa_1024_signature_is_refused() {
+        let r = RSA_PKCS1_SHA256.verify_signature(
+            include_bytes!("../../tests/fixtures/rsa1024_pub_pkcs1.der"),
+            MSG,
+            include_bytes!("../../tests/fixtures/rsa1024_sig_pkcs1_sha256.bin"),
+        );
+        assert!(r.is_err(), "1024-bit RSA must be rejected");
+    }
+
+    #[test]
+    fn rsa_2048_signature_is_accepted() {
+        let r = RSA_PKCS1_SHA256.verify_signature(
+            include_bytes!("../../tests/fixtures/rsa2048_pub_pkcs1.der"),
+            MSG,
+            include_bytes!("../../tests/fixtures/rsa2048_sig_pkcs1_sha256.bin"),
+        );
+        assert!(r.is_ok(), "valid 2048-bit RSA signature must verify");
+    }
+}
