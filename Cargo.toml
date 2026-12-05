@@ -44,7 +44,7 @@ x25519-dalek = { version = "3", default-features = false, features = ["static_se
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [features]
-default = ["std", "tls12", "zeroize"]
+default = ["precomputed-tables", "std", "tls12", "zeroize"]
 logging = ["rustls/logging"]
 tls12 = ["rustls/tls12"]
 
@@ -56,3 +56,14 @@ std = ["alloc", "pki-types/std", "rustls/std"]
 # TODO: go through all of these to ensure to_vec etc. impls are exposed
 alloc = ["pki-types/alloc", "aead/alloc", "ed25519-dalek/alloc"]
 zeroize = ["ed25519-dalek/zeroize", "x25519-dalek/zeroize"]
+
+# Tables of multiples of each base point: faster key generation and signing for memory.
+# The P-256 and P-384 tables are built on first use, so this enables `std` in those crates.
+precomputed-tables = [
+    "ed25519-dalek/fast",
+    "p256/precomputed-tables",
+    "p256/std",
+    "p384/precomputed-tables",
+    "p384/std",
+    "x25519-dalek/precomputed-tables",
+]

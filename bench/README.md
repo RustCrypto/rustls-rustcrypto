@@ -88,12 +88,9 @@ on the same patched crates.
 
 ## Limits
 
-- **The `tls` target measures the provider with more crate features than it
-  enables.** Cargo unifies features across this crate. The primitive benches
-  use the default features of `p256`, `p384`, `ed25519-dalek` and
-  `x25519-dalek`, as graviola's benches do, so the provider here also gets
-  `precomputed-tables`, `fast` and `std`. The provider's own manifest enables
-  none of them.
+- **The `tls` target measures the provider's default features.** Cargo unifies
+  features across this crate, so the provider here always has
+  `precomputed-tables`, even if a later change turns the feature off by default.
 - **aws-lc-rs computes an HKDF extract inside the expand.** Only the
   `hkdf-*-extract-expand` groups compare it with the other implementations.
 - **ML-DSA signing is the randomized variant** on both sides, and verification
