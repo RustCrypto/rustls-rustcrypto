@@ -68,7 +68,7 @@ macro_rules! impl_gcm_tls13 {
                     key: AeadKey,
                     iv: cipher::Iv,
                 ) -> Result<ConnectionTrafficSecrets, cipher::UnsupportedOperationError> {
-                    Ok(ConnectionTrafficSecrets::Aes256Gcm { key, iv })
+                    Ok(ConnectionTrafficSecrets::$name { key, iv })
                 }
             }
 
@@ -158,7 +158,7 @@ macro_rules! impl_gcm_tls12 {
                     explicit: &[u8],
                 ) -> Result<ConnectionTrafficSecrets, cipher::UnsupportedOperationError> {
                     let iv = gcm_iv(iv, explicit).ok_or(cipher::UnsupportedOperationError)?;
-                    Ok(ConnectionTrafficSecrets::Aes128Gcm {
+                    Ok(ConnectionTrafficSecrets::$name {
                         key,
                         iv: Iv::new(iv),
                     })

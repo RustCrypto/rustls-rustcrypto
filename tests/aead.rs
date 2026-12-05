@@ -3,7 +3,7 @@ use rustls::crypto::cipher::{
     Tls13AeadAlgorithm,
 };
 use rustls::crypto::ring;
-use rustls::{ContentType, Error, ProtocolVersion, SupportedCipherSuite};
+use rustls::{ConnectionTrafficSecrets, ContentType, Error, ProtocolVersion, SupportedCipherSuite};
 
 #[cfg(feature = "tls12")]
 use rustls::crypto::cipher::{Tls12AeadAlgorithm, UnsupportedOperationError};
@@ -214,4 +214,43 @@ fn tls12_decrypters_fail_on_records_shorter_than_the_overhead() {
             Err(Error::DecryptError)
         );
     }
+}
+
+#[test]
+fn tls13_extracted_secrets_carry_the_suite_aead() {
+    let extract = |suite| setup_tls13(suite).extract_keys(AeadKey::from(KEY), Iv::from(IV));
+
+    assert!(matches!(
+        extract(rustls_rustcrypto::TLS13_AES_128_GCM_SHA256),
+        Ok(ConnectionTrafficSecrets::Aes128Gcm { .. })
+    ));
+    assert!(matches!(
+        extract(rustls_rustcrypto::TLS13_AES_256_GCM_SHA384),
+        Ok(ConnectionTrafficSecrets::Aes256Gcm { .. })
+    ));
+    assert!(matches!(
+        extract(rustls_rustcrypto::TLS13_CHACHA20_POLY1305_SHA256),
+        Ok(ConnectionTrafficSecrets::Chacha20Poly1305 { .. })
+    ));
+}
+
+#[cfg(feature = "tls12")]
+#[test]
+fn tls12_extracted_secrets_carry_the_suite_aead_and_the_full_iv() {
+    let (salt, explicit) = IV.split_at(4);
+    let extract = |suite| setup_tls12(suite).extract_keys(AeadKey::from(KEY), salt, explicit);
+
+    let Ok(ConnectionTrafficSecrets::Aes128Gcm { iv, .. }) =
+        extract(rustls_rustcrypto::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256)
+    else {
+        panic!("not AES-128-GCM secrets");
+    };
+    assert_eq!(iv.as_ref(), IV);
+
+    let Ok(ConnectionTrafficSecrets::Aes256Gcm { iv, .. }) =
+        extract(rustls_rustcrypto::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384)
+    else {
+        panic!("not AES-256-GCM secrets");
+    };
+    assert_eq!(iv.as_ref(), IV);
 }
