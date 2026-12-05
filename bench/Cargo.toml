@@ -1,0 +1,131 @@
+[package]
+name = "rustls-rustcrypto-bench"
+description = "Benchmarks of the RustCrypto crates and this provider against aws-lc-rs, ring and graviola"
+version = "0.0.0"
+license = "MIT OR Apache-2.0"
+edition = "2024"
+publish = false
+
+# The suite has its own lock file, so aws-lc-rs, ring, graviola and libcrux
+# stay out of the provider's dependency graph.
+[workspace]
+
+[[bin]]
+name = "report"
+path = "src/main.rs"
+bench = false
+
+[dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+aes = "0.9"
+aes-gcm = "0.11"
+aes-gcm-siv = "0.12"
+aes-kw = "0.3"
+aws-lc-rs = { version = "1.19", default-features = false, features = ["non-fips"] }
+chacha20poly1305 = "0.11"
+cmac = "0.8"
+criterion = "0.8"
+ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
+graviola = "0.4.6"
+hkdf = "0.13"
+hmac = "0.13"
+k256 = { version = "0.14", features = ["ecdsa", "getrandom"] }
+libcrux-ml-kem = { version = "0.0.11", default-features = false, features = ["mlkem768", "alloc"] }
+ml-dsa = { version = "0.1", features = ["getrandom"] }
+ml-kem = { version = "0.3", features = ["getrandom"] }
+p256 = { version = "0.14", features = ["ecdh", "getrandom"] }
+p384 = { version = "0.14", features = ["ecdh", "getrandom"] }
+p521 = { version = "0.14", features = ["ecdh", "getrandom"] }
+pbkdf2 = "0.13"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+ring = "0.17"
+rsa = { version = "0.10", features = ["encoding"] }
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "aws-lc-rs", "ring"] }
+rustls-graviola = "0.4.6"
+rustls-rustcrypto = { path = ".." }
+sha1 = "0.11"
+sha2 = "0.11"
+sha3 = "0.12"
+shake = "0.1"
+x25519-dalek = { version = "3", features = ["getrandom", "static_secrets"] }
+
+# The "rustcrypto" cases measure the local checkouts with the provasm backends.
+# Remove this block to measure the crates.io releases.
+[patch.crates-io]
+aes-gcm = { path = "../../aeads/aes-gcm" }
+p256 = { path = "../../elliptic-curves/p256" }
+p384 = { path = "../../elliptic-curves/p384" }
+primefield = { path = "../../elliptic-curves/primefield" }
+primeorder = { path = "../../elliptic-curves/primeorder" }
+wnaf = { path = "../../elliptic-curves/wnaf" }
+
+[[bench]]
+name = "aead"
+harness = false
+
+[[bench]]
+name = "sha2"
+harness = false
+
+[[bench]]
+name = "sha3"
+harness = false
+
+[[bench]]
+name = "hmac"
+harness = false
+
+[[bench]]
+name = "hkdf"
+harness = false
+
+[[bench]]
+name = "x25519"
+harness = false
+
+[[bench]]
+name = "p256"
+harness = false
+
+[[bench]]
+name = "p384"
+harness = false
+
+[[bench]]
+name = "ed25519"
+harness = false
+
+[[bench]]
+name = "rsa_gen"
+harness = false
+
+[[bench]]
+name = "rsa_priv"
+harness = false
+
+[[bench]]
+name = "rsa_pub"
+harness = false
+
+[[bench]]
+name = "mlkem"
+harness = false
+
+[[bench]]
+name = "mldsa"
+harness = false
+
+[[bench]]
+name = "curves"
+harness = false
+
+[[bench]]
+name = "misc"
+harness = false
+
+[[bench]]
+name = "tls"
+harness = false
