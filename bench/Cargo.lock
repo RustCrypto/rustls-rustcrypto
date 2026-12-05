@@ -1153,13 +1153,13 @@ dependencies = [
 [[package]]
 name = "ml-kem"
 version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84ca78b66f46050d49fa21693ae8adab2081d8101b65d8067316b6b70b64a0d1"
 dependencies = [
  "hybrid-array",
  "kem",
  "module-lattice",
  "pkcs8",
+ "provasm-keccak",
+ "provasm-ml-kem",
  "rand_core",
  "sha3",
  "shake",
@@ -1168,8 +1168,6 @@ dependencies = [
 [[package]]
 name = "module-lattice"
 version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4a1e412c8ee83a1c678f427806219c49c96b2511b9f07497514f0e43fb26155"
 dependencies = [
  "ctutils",
  "hybrid-array",
@@ -1504,6 +1502,20 @@ dependencies = [
 
 [[package]]
 name = "provasm-curve25519"
+version = "0.0.0"
+dependencies = [
+ "provasm-core",
+]
+
+[[package]]
+name = "provasm-keccak"
+version = "0.0.0"
+dependencies = [
+ "provasm-core",
+]
+
+[[package]]
+name = "provasm-ml-kem"
 version = "0.0.0"
 dependencies = [
  "provasm-core",

@@ -73,6 +73,7 @@ local checkouts and their provasm backends:
 |---|---|---|
 | `aes-gcm` | `../../aeads/aes-gcm` | `provasm-backend` |
 | `curve25519-dalek`, `ed25519-dalek`, `x25519-dalek` | `../../curve25519-dalek` | `provasm-backend` |
+| `ml-kem`, `module-lattice` | `../../KEMs` | `provasm-backend` |
 | `p256`, `p384`, `primeorder`, `primefield`, `wnaf` | `../../elliptic-curves` | `provasm-backend` |
 
 Those checkouts depend on `../../provasm/crates` by path. All other RustCrypto
