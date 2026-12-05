@@ -18,7 +18,7 @@ macro_rules! impl_hash {
                 }
 
                 fn hash(&self, data: &[u8]) -> hash::Output {
-                    hash::Output::new(&$ty::digest(data)[..])
+                    hash::Output::new($ty::digest(data).as_slice())
                 }
 
                 fn output_len(&self) -> usize {
@@ -35,7 +35,7 @@ macro_rules! impl_hash {
 
             impl hash::Context for [<HashContent_ $ty>] {
                 fn fork_finish(&self) -> hash::Output {
-                    hash::Output::new(&self.0.clone().finalize()[..])
+                    hash::Output::new(self.0.clone().finalize().as_slice())
                 }
 
                 fn fork(&self) -> Box<dyn hash::Context> {
@@ -43,7 +43,7 @@ macro_rules! impl_hash {
                 }
 
                 fn finish(self: Box<Self>) -> hash::Output {
-                    hash::Output::new(&self.0.finalize()[..])
+                    hash::Output::new(self.0.finalize().as_slice())
                 }
 
                 fn update(&mut self, data: &[u8]) {

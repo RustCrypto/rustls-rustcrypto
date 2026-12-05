@@ -20,16 +20,14 @@ pub struct Chacha20Poly1305;
 impl Tls13AeadAlgorithm for Chacha20Poly1305 {
     fn encrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageEncrypter> {
         Box::new(Tls13Cipher(
-            chacha20poly1305::ChaCha20Poly1305::new_from_slice(key.as_ref())
-                .expect("key should be valid"),
+            chacha20poly1305::ChaCha20Poly1305::new_from_slice(key.as_ref()).ok(),
             iv,
         ))
     }
 
     fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter> {
         Box::new(Tls13Cipher(
-            chacha20poly1305::ChaCha20Poly1305::new_from_slice(key.as_ref())
-                .expect("key should be valid"),
+            chacha20poly1305::ChaCha20Poly1305::new_from_slice(key.as_ref()).ok(),
             iv,
         ))
     }
@@ -50,19 +48,11 @@ impl Tls13AeadAlgorithm for Chacha20Poly1305 {
 #[cfg(feature = "tls12")]
 impl Tls12AeadAlgorithm for Chacha20Poly1305 {
     fn encrypter(&self, key: AeadKey, iv: &[u8], _: &[u8]) -> Box<dyn MessageEncrypter> {
-        Box::new(Tls12Cipher(
-            chacha20poly1305::ChaCha20Poly1305::new_from_slice(key.as_ref())
-                .expect("key should be valid"),
-            Iv::copy(iv),
-        ))
+        Box::new(Tls12Cipher::new(key, iv))
     }
 
     fn decrypter(&self, key: AeadKey, iv: &[u8]) -> Box<dyn MessageDecrypter> {
-        Box::new(Tls12Cipher(
-            chacha20poly1305::ChaCha20Poly1305::new_from_slice(key.as_ref())
-                .expect("key should be valid"),
-            Iv::copy(iv),
-        ))
+        Box::new(Tls12Cipher::new(key, iv))
     }
 
     fn key_block_shape(&self) -> KeyBlockShape {
@@ -79,17 +69,16 @@ impl Tls12AeadAlgorithm for Chacha20Poly1305 {
         iv: &[u8],
         _explicit: &[u8],
     ) -> Result<ConnectionTrafficSecrets, UnsupportedOperationError> {
-        // This should always be true because KeyBlockShape and the Iv nonce len are in
-        // agreement.
-        debug_assert_eq!(NONCE_LEN, iv.len());
+        let iv: [u8; NONCE_LEN] = iv.try_into().map_err(|_| UnsupportedOperationError)?;
         Ok(ConnectionTrafficSecrets::Chacha20Poly1305 {
             key,
-            iv: Iv::new(iv[..].try_into().expect("conversion should succeed")),
+            iv: Iv::new(iv),
         })
     }
 }
 
-struct Tls13Cipher(chacha20poly1305::ChaCha20Poly1305, Iv);
+// The cipher is `None` when the key has the wrong length, and every use then fails.
+struct Tls13Cipher(Option<chacha20poly1305::ChaCha20Poly1305>, Iv);
 
 impl MessageEncrypter for Tls13Cipher {
     fn encrypt(
@@ -107,6 +96,8 @@ impl MessageEncrypter for Tls13Cipher {
         let aad = cipher::make_tls13_aad(total_len);
 
         self.0
+            .as_ref()
+            .ok_or(rustls::Error::EncryptError)?
             .encrypt_in_place(&nonce, &aad, &mut EncryptBufferAdapter(&mut payload))
             .map_err(|_| rustls::Error::EncryptError)
             .map(|()| {
@@ -134,6 +125,8 @@ impl MessageDecrypter for Tls13Cipher {
         let aad = cipher::make_tls13_aad(payload.len());
 
         self.0
+            .as_ref()
+            .ok_or(rustls::Error::DecryptError)?
             .decrypt_in_place(&nonce, &aad, &mut DecryptBufferAdapter(payload))
             .map_err(|_| rustls::Error::DecryptError)?;
 
@@ -141,8 +134,18 @@ impl MessageDecrypter for Tls13Cipher {
     }
 }
 
+// The cipher is `None` when the key or the IV has the wrong length, and every use then fails.
 #[cfg(feature = "tls12")]
-struct Tls12Cipher(chacha20poly1305::ChaCha20Poly1305, Iv);
+struct Tls12Cipher(Option<(chacha20poly1305::ChaCha20Poly1305, Iv)>);
+
+#[cfg(feature = "tls12")]
+impl Tls12Cipher {
+    fn new(key: AeadKey, iv: &[u8]) -> Self {
+        let cipher = chacha20poly1305::ChaCha20Poly1305::new_from_slice(key.as_ref()).ok();
+        let iv = <[u8; NONCE_LEN]>::try_from(iv).ok().map(Iv::new);
+        Self(cipher.zip(iv))
+    }
+}
 
 #[cfg(feature = "tls12")]
 impl MessageEncrypter for Tls12Cipher {
@@ -151,15 +154,16 @@ impl MessageEncrypter for Tls12Cipher {
         m: OutboundPlainMessage<'_>,
         seq: u64,
     ) -> Result<OutboundOpaqueMessage, rustls::Error> {
+        let (cipher, iv) = self.0.as_ref().ok_or(rustls::Error::EncryptError)?;
         let total_len = self.encrypted_payload_len(m.payload.len());
         let mut payload = PrefixedPayload::with_capacity(total_len);
 
         payload.extend_from_chunks(&m.payload);
 
-        let nonce: chacha20poly1305::Nonce = cipher::Nonce::new(&self.1, seq).0.into();
+        let nonce: chacha20poly1305::Nonce = cipher::Nonce::new(iv, seq).0.into();
         let aad = cipher::make_tls12_aad(seq, m.typ, m.version, m.payload.len());
 
-        self.0
+        cipher
             .encrypt_in_place(&nonce, &aad, &mut EncryptBufferAdapter(&mut payload))
             .map_err(|_| rustls::Error::EncryptError)
             .map(|_| OutboundOpaqueMessage::new(m.typ, m.version, payload))
@@ -177,17 +181,17 @@ impl MessageDecrypter for Tls12Cipher {
         mut m: InboundOpaqueMessage<'a>,
         seq: u64,
     ) -> Result<InboundPlainMessage<'a>, rustls::Error> {
+        let (cipher, iv) = self.0.as_ref().ok_or(rustls::Error::DecryptError)?;
         let payload = &m.payload;
-        let nonce: chacha20poly1305::Nonce = cipher::Nonce::new(&self.1, seq).0.into();
-        let aad = cipher::make_tls12_aad(
-            seq,
-            m.typ,
-            m.version,
-            payload.len() - CHACHAPOLY1305_OVERHEAD,
-        );
+        let plain_len = payload
+            .len()
+            .checked_sub(CHACHAPOLY1305_OVERHEAD)
+            .ok_or(rustls::Error::DecryptError)?;
+        let nonce: chacha20poly1305::Nonce = cipher::Nonce::new(iv, seq).0.into();
+        let aad = cipher::make_tls12_aad(seq, m.typ, m.version, plain_len);
 
         let payload = &mut m.payload;
-        self.0
+        cipher
             .decrypt_in_place(&nonce, &aad, &mut DecryptBufferAdapter(payload))
             .map_err(|_| rustls::Error::DecryptError)?;
 

@@ -3,7 +3,6 @@ use alloc::boxed::Box;
 
 use crypto::{SharedSecret, SupportedKxGroup};
 use crypto_common::Generate;
-use getrandom::rand_core::UnwrapErr;
 use paste::paste;
 use rustls::crypto;
 
@@ -16,15 +15,16 @@ impl crypto::SupportedKxGroup for X25519 {
     }
 
     fn start(&self) -> Result<Box<dyn crypto::ActiveKeyExchange>, rustls::Error> {
-        let mut rng = UnwrapErr(getrandom::SysRng);
-        let priv_key = x25519_dalek::EphemeralSecret::random_from_rng(&mut rng);
+        let seed = <[u8; 32]>::try_generate_from_rng(&mut getrandom::SysRng)
+            .map_err(|_| rustls::Error::FailedToGetRandomBytes)?;
+        let priv_key = x25519_dalek::StaticSecret::from(seed);
         let pub_key = (&priv_key).into();
         Ok(Box::new(X25519KeyExchange { priv_key, pub_key }))
     }
 }
 
 pub struct X25519KeyExchange {
-    priv_key: x25519_dalek::EphemeralSecret,
+    priv_key: x25519_dalek::StaticSecret,
     pub_key: x25519_dalek::PublicKey,
 }
 
@@ -63,8 +63,8 @@ macro_rules! impl_kx {
                 }
 
                 fn start(&self) -> Result<Box<dyn crypto::ActiveKeyExchange>, rustls::Error> {
-                    let mut rng = UnwrapErr(getrandom::SysRng);
-                    let priv_key = <$secret>::try_generate_from_rng(&mut rng).map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
+                    let priv_key = <$secret>::try_generate_from_rng(&mut getrandom::SysRng)
+                        .map_err(|_| rustls::Error::FailedToGetRandomBytes)?;
                     let pub_key: $public_key = (&priv_key).into();
                     Ok(Box::new([<$name KeyExchange>] {
                         priv_key,

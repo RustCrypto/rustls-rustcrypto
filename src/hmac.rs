@@ -18,6 +18,7 @@ macro_rules! impl_hmac {
 
             impl crypto::hmac::Hmac for [<Hmac_ $ty>] {
                 fn with_key(&self, key: &[u8]) -> Box<dyn crypto::hmac::Key> {
+                    // HMAC accepts a key of any length, so this never fails.
                     Box::new([<HmacKey_ $ty>](
                         hmac::Hmac::<$ty>::new_from_slice(key).unwrap(),
                     ))
@@ -39,7 +40,7 @@ macro_rules! impl_hmac {
                         ctx.update(m);
                     }
                     ctx.update(last);
-                    crypto::hmac::Tag::new(&ctx.finalize().into_bytes()[..])
+                    crypto::hmac::Tag::new(ctx.finalize().into_bytes().as_slice())
                 }
 
                 fn tag_len(&self) -> usize {
