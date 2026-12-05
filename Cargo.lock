@@ -640,6 +640,7 @@ checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
  "log",
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -661,6 +662,7 @@ version = "0.1.0-pre.0"
 dependencies = [
  "aead",
  "aes-gcm",
+ "chacha20",
  "chacha20poly1305",
  "crypto-common",
  "der",
