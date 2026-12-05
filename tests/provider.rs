@@ -1,0 +1,115 @@
+use rustls::crypto::{CryptoProvider, ring};
+use rustls::{CipherSuite, NamedGroup, SignatureScheme};
+
+fn cipher_suites(provider: &CryptoProvider) -> Vec<CipherSuite> {
+    provider
+        .cipher_suites
+        .iter()
+        .map(|suite| suite.suite())
+        .collect()
+}
+
+fn kx_groups(provider: &CryptoProvider) -> Vec<NamedGroup> {
+    provider
+        .kx_groups
+        .iter()
+        .map(|group| group.name())
+        .collect()
+}
+
+#[test]
+fn cipher_suites_follow_the_aws_lc_rs_order() {
+    let mut expected = vec![
+        CipherSuite::TLS13_AES_256_GCM_SHA384,
+        CipherSuite::TLS13_AES_128_GCM_SHA256,
+        CipherSuite::TLS13_CHACHA20_POLY1305_SHA256,
+    ];
+    if cfg!(feature = "tls12") {
+        expected.extend([
+            CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+            CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+            CipherSuite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+            CipherSuite::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+            CipherSuite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+            CipherSuite::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+        ]);
+    }
+
+    assert_eq!(cipher_suites(&rustls_rustcrypto::provider()), expected);
+}
+
+#[test]
+fn first_tls13_suite_takes_a_256_bit_key() {
+    let provider = rustls_rustcrypto::provider();
+    let first = provider
+        .cipher_suites
+        .iter()
+        .find_map(|suite| suite.tls13())
+        .unwrap();
+
+    assert_eq!(first.aead_alg.key_len(), 32);
+}
+
+#[test]
+fn kx_groups_follow_the_aws_lc_rs_order() {
+    assert_eq!(
+        kx_groups(&rustls_rustcrypto::provider()),
+        [
+            NamedGroup::X25519,
+            NamedGroup::secp256r1,
+            NamedGroup::secp384r1,
+        ]
+    );
+}
+
+#[test]
+fn verification_schemes_follow_the_aws_lc_rs_order() {
+    let provider = rustls_rustcrypto::provider();
+
+    assert_eq!(
+        provider
+            .signature_verification_algorithms
+            .supported_schemes(),
+        [
+            SignatureScheme::ECDSA_NISTP384_SHA384,
+            SignatureScheme::ECDSA_NISTP256_SHA256,
+            SignatureScheme::ED25519,
+            SignatureScheme::RSA_PSS_SHA512,
+            SignatureScheme::RSA_PSS_SHA384,
+            SignatureScheme::RSA_PSS_SHA256,
+            SignatureScheme::RSA_PKCS1_SHA512,
+            SignatureScheme::RSA_PKCS1_SHA384,
+            SignatureScheme::RSA_PKCS1_SHA256,
+        ]
+    );
+}
+
+#[test]
+fn preference_order_matches_the_ring_provider() {
+    let ours = rustls_rustcrypto::provider();
+    let theirs = ring::default_provider();
+
+    assert_eq!(cipher_suites(&ours), cipher_suites(&theirs));
+    assert_eq!(kx_groups(&ours), kx_groups(&theirs));
+    assert_eq!(
+        ours.signature_verification_algorithms.supported_schemes(),
+        theirs.signature_verification_algorithms.supported_schemes()
+    );
+}
+
+#[cfg(feature = "tls12")]
+#[test]
+fn tls12_signature_schemes_match_the_ring_provider() {
+    let ours = rustls_rustcrypto::provider();
+    let theirs = ring::default_provider();
+
+    for (ours, theirs) in ours.cipher_suites.iter().zip(&theirs.cipher_suites) {
+        if let (
+            rustls::SupportedCipherSuite::Tls12(ours),
+            rustls::SupportedCipherSuite::Tls12(theirs),
+        ) = (ours, theirs)
+        {
+            assert_eq!(ours.sign, theirs.sign, "{:?}", ours.common.suite);
+        }
+    }
+}
