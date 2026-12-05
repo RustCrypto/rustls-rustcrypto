@@ -1,4 +1,4 @@
-use rustls::crypto::{ActiveKeyExchange, SupportedKxGroup};
+use rustls::crypto::ActiveKeyExchange;
 use rustls::{Error, NamedGroup, PeerMisbehaved};
 
 fn setup_x25519() -> Box<dyn ActiveKeyExchange> {
