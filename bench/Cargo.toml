@@ -58,8 +58,9 @@ x25519-dalek = { version = "3", features = ["getrandom", "static_secrets"] }
 aes-gcm = { path = "../../aeads/aes-gcm" }
 curve25519-dalek = { path = "../../curve25519-dalek/curve25519-dalek" }
 ed25519-dalek = { path = "../../curve25519-dalek/ed25519-dalek" }
-ml-kem = { path = "../../KEMs/ml-kem" }
-module-lattice = { path = "../../KEMs/module-lattice" }
+ml-dsa = { path = "../../signatures/ml-dsa" }
+ml-kem = { path = "../../KEMs-next/ml-kem" }
+module-lattice = { path = "../../KEMs-next/module-lattice" }
 p256 = { path = "../../elliptic-curves/p256" }
 p384 = { path = "../../elliptic-curves/p384" }
 primefield = { path = "../../elliptic-curves/primefield" }

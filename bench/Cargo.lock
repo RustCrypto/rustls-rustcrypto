@@ -1137,8 +1137,6 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 [[package]]
 name = "ml-dsa"
 version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f6d49c3f3f0e10e18ca975ffda66f8da0ec36521c1d911adcbc521bf0743f5c"
 dependencies = [
  "const-oid",
  "crypto-common",
@@ -1146,6 +1144,8 @@ dependencies = [
  "hybrid-array",
  "module-lattice",
  "pkcs8",
+ "provasm-keccak",
+ "provasm-ml-dsa",
  "shake",
  "signature",
  "zeroize",
@@ -1512,6 +1512,13 @@ dependencies = [
 
 [[package]]
 name = "provasm-keccak"
+version = "0.0.0"
+dependencies = [
+ "provasm-core",
+]
+
+[[package]]
+name = "provasm-ml-dsa"
 version = "0.0.0"
 dependencies = [
  "provasm-core",
