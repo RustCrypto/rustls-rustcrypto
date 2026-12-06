@@ -51,7 +51,7 @@ cargo run --release --locked --bin report -- path/to/criterion
   `target-cpu`: the crates select their backends at run time.
 - The `rsa2048-key-generation` group runs only when `NOISY_BENCHMARKS` is set
   at build time, as in graviola.
-- The `tls` target takes the longest. It has 96 cases.
+- The `tls` target takes the longest. It has 130 cases.
 - On a second machine, copy this repository and the checkouts of the patch
   block side by side, without `.git` and `target`.
 
@@ -101,10 +101,9 @@ on the same patched crates.
   benches do.
 - **The key wrap case sets up the key in every iteration**, because an
   aws-lc-rs key is consumed by one wrap.
-- **X25519MLKEM768 has no case.** The provider does not offer the group yet,
-  and neither aws-lc-rs nor a RustCrypto crate has it as a primitive. The `tls`
-  target takes its groups and suites from the provider, so the hybrid appears
-  there once the provider offers it.
+- **X25519MLKEM768 has no primitive case.** Neither aws-lc-rs nor a RustCrypto
+  crate has it as a primitive. It runs in the `tls` target, which takes its
+  groups from the provider.
 
 ## Coverage
 
@@ -150,17 +149,16 @@ is aws-lc-rs.
 | CMAC with AES-192, AES-256, 3DES | no | | |
 | Block modes: AES-CBC, -CTR, -ECB, -CFB, ChaCha20, DES | no | | |
 | KBKDF, SSKDF, SSH KDF, TLS 1.2 PRF | no | | |
-| X25519MLKEM768 | no | | see Limits |
+| X25519MLKEM768 | in TLS 1.3 handshakes | this provider, aws, graviola | `tls` |
 | TLS 1.3 full handshake, client and server time | yes | this provider, aws, ring, graviola | `tls` |
 | TLS 1.3 record transfer, send and receive | yes | this provider, aws, ring, graviola | `tls` |
 | TLS 1.2, resumption, client authentication | no | | |
 
-The uncovered rows are outside the provider's needs, except TLS 1.2 and
-X25519MLKEM768.
+The uncovered rows are outside the provider's needs, except TLS 1.2.
 
-The `tls` target runs the provider's three key exchange groups (X25519,
-secp256r1, secp384r1) with ECDSA P-256, Ed25519 and RSA-2048 certificates on the
-provider's first TLS 1.3 suite, and the provider's three TLS 1.3 suites in
+The `tls` target runs the provider's four key exchange groups
+(X25519MLKEM768, X25519, secp256r1, secp384r1) with ECDSA P-256, Ed25519,
+RSA-2048 and ML-DSA-65 certificates on the provider's first TLS 1.3 suite, and the provider's three TLS 1.3 suites in
 record transfer with 16 KiB records. `rustls-graviola` 0.4.6 builds against
 rustls 0.23.
 

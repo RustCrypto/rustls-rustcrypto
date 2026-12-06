@@ -238,6 +238,7 @@ fn handshakes(c: &mut Criterion) {
         Identity::generate("ecdsa-p256", &rcgen::PKCS_ECDSA_P256_SHA256),
         Identity::generate("ed25519", &rcgen::PKCS_ED25519),
         Identity::generate("rsa2048", &rcgen::PKCS_RSA_SHA256),
+        Identity::generate("mldsa65", &rcgen::PKCS_ML_DSA_65),
     ];
     let ours = rustls_rustcrypto::provider();
     let suite = tls13_suites(&ours)[0];
