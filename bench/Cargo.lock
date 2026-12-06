@@ -1148,6 +1148,7 @@ dependencies = [
  "pkcs8",
  "shake",
  "signature",
+ "zeroize",
 ]
 
 [[package]]
@@ -1750,6 +1751,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
  "hmac",
+ "ml-dsa",
  "ml-kem",
  "p256",
  "p384",

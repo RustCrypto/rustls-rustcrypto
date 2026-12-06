@@ -3,6 +3,8 @@ use rustls::crypto::WebPkiSupportedAlgorithms;
 
 use self::ecdsa::{ECDSA_P256_SHA256, ECDSA_P256_SHA384, ECDSA_P384_SHA256, ECDSA_P384_SHA384};
 use self::eddsa::ED25519;
+#[cfg(feature = "ml-dsa")]
+use self::mldsa::{ML_DSA_44, ML_DSA_65, ML_DSA_87};
 use self::rsa::{
     RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512, RSA_PSS_SHA256, RSA_PSS_SHA384,
     RSA_PSS_SHA512,
@@ -21,6 +23,12 @@ pub static ALGORITHMS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgorithms {
         RSA_PKCS1_SHA256,
         RSA_PKCS1_SHA384,
         RSA_PKCS1_SHA512,
+        #[cfg(feature = "ml-dsa")]
+        ML_DSA_44,
+        #[cfg(feature = "ml-dsa")]
+        ML_DSA_65,
+        #[cfg(feature = "ml-dsa")]
+        ML_DSA_87,
     ],
     mapping: &[
         (
@@ -38,9 +46,17 @@ pub static ALGORITHMS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgorithms {
         (SignatureScheme::RSA_PKCS1_SHA512, &[RSA_PKCS1_SHA512]),
         (SignatureScheme::RSA_PKCS1_SHA384, &[RSA_PKCS1_SHA384]),
         (SignatureScheme::RSA_PKCS1_SHA256, &[RSA_PKCS1_SHA256]),
+        #[cfg(feature = "ml-dsa")]
+        (SignatureScheme::ML_DSA_44, &[ML_DSA_44]),
+        #[cfg(feature = "ml-dsa")]
+        (SignatureScheme::ML_DSA_65, &[ML_DSA_65]),
+        #[cfg(feature = "ml-dsa")]
+        (SignatureScheme::ML_DSA_87, &[ML_DSA_87]),
     ],
 };
 
 pub mod ecdsa;
 pub mod eddsa;
+#[cfg(feature = "ml-dsa")]
+pub mod mldsa;
 pub mod rsa;

@@ -76,35 +76,54 @@ fn kx_groups_match_the_aws_lc_rs_provider() {
 #[test]
 fn verification_schemes_follow_the_aws_lc_rs_order() {
     let provider = rustls_rustcrypto::provider();
+    let mut expected = vec![
+        SignatureScheme::ECDSA_NISTP384_SHA384,
+        SignatureScheme::ECDSA_NISTP256_SHA256,
+        SignatureScheme::ED25519,
+        SignatureScheme::RSA_PSS_SHA512,
+        SignatureScheme::RSA_PSS_SHA384,
+        SignatureScheme::RSA_PSS_SHA256,
+        SignatureScheme::RSA_PKCS1_SHA512,
+        SignatureScheme::RSA_PKCS1_SHA384,
+        SignatureScheme::RSA_PKCS1_SHA256,
+    ];
+    if cfg!(feature = "ml-dsa") {
+        expected.extend([
+            SignatureScheme::ML_DSA_44,
+            SignatureScheme::ML_DSA_65,
+            SignatureScheme::ML_DSA_87,
+        ]);
+    }
 
     assert_eq!(
         provider
             .signature_verification_algorithms
             .supported_schemes(),
-        [
-            SignatureScheme::ECDSA_NISTP384_SHA384,
-            SignatureScheme::ECDSA_NISTP256_SHA256,
-            SignatureScheme::ED25519,
-            SignatureScheme::RSA_PSS_SHA512,
-            SignatureScheme::RSA_PSS_SHA384,
-            SignatureScheme::RSA_PSS_SHA256,
-            SignatureScheme::RSA_PKCS1_SHA512,
-            SignatureScheme::RSA_PKCS1_SHA384,
-            SignatureScheme::RSA_PKCS1_SHA256,
-        ]
+        expected
+    );
+}
+
+#[cfg(feature = "ml-dsa")]
+#[test]
+fn verification_schemes_match_the_aws_lc_rs_provider_except_p521() {
+    let ours = rustls_rustcrypto::provider();
+    let mut theirs = rustls::crypto::aws_lc_rs::default_provider()
+        .signature_verification_algorithms
+        .supported_schemes();
+    theirs.retain(|scheme| *scheme != SignatureScheme::ECDSA_NISTP521_SHA512);
+
+    assert_eq!(
+        ours.signature_verification_algorithms.supported_schemes(),
+        theirs
     );
 }
 
 #[test]
-fn preference_order_matches_the_ring_provider() {
+fn cipher_suites_match_the_ring_provider() {
     let ours = rustls_rustcrypto::provider();
     let theirs = ring::default_provider();
 
     assert_eq!(cipher_suites(&ours), cipher_suites(&theirs));
-    assert_eq!(
-        ours.signature_verification_algorithms.supported_schemes(),
-        theirs.signature_verification_algorithms.supported_schemes()
-    );
 }
 
 #[cfg(feature = "tls12")]
