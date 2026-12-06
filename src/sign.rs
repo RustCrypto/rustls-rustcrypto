@@ -73,10 +73,13 @@ where
 ///
 /// Returns an error if the key couldn't be decoded.
 pub fn any_supported_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>, rustls::Error> {
-    RsaSigningKey::try_from(der)
+    let key = RsaSigningKey::try_from(der)
         .map(|x| Arc::new(x) as _)
         .or_else(|_| any_ecdsa_type(der))
-        .or_else(|_| any_eddsa_type(der))
+        .or_else(|_| any_eddsa_type(der));
+    #[cfg(feature = "ml-dsa")]
+    let key = key.or_else(|_| self::mldsa::any_mldsa_type(der));
+    key
 }
 
 /// Extract any supported ECDSA key from the given DER input.
@@ -102,4 +105,6 @@ pub fn any_eddsa_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>, ru
 
 pub mod ecdsa;
 pub mod eddsa;
+#[cfg(feature = "ml-dsa")]
+mod mldsa;
 pub mod rsa;

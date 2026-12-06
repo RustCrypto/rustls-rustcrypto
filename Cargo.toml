@@ -28,7 +28,7 @@ ecdsa = { version = "0.17", default-features = false, features = ["alloc"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["pkcs8"] }
 getrandom = { version = "0.4", default-features = false, features = ["sys_rng"] }
 hmac = { version = "0.13", default-features = false }
-ml-dsa = { version = "0.1", default-features = false, optional = true }
+ml-dsa = { version = "0.1", default-features = false, features = ["pkcs8", "rand_core"], optional = true }
 ml-kem = { version = "0.3", default-features = false, features = ["hazmat"], optional = true }
 p256 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
 p384 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
