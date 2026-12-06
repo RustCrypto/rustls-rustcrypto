@@ -195,3 +195,26 @@ fn our_server_negotiates_x25519mlkem768_with_an_aws_lc_rs_client() {
     let group = NamedGroup::X25519MLKEM768;
     assert_negotiates(client, rustls_rustcrypto::provider(), group);
 }
+
+#[cfg(feature = "ml-kem")]
+#[test]
+fn default_providers_negotiate_x25519mlkem768_in_both_directions() {
+    let group = NamedGroup::X25519MLKEM768;
+    assert_negotiates(
+        rustls_rustcrypto::provider(),
+        aws_lc_rs::default_provider(),
+        group,
+    );
+    assert_negotiates(
+        aws_lc_rs::default_provider(),
+        rustls_rustcrypto::provider(),
+        group,
+    );
+}
+
+#[cfg(feature = "ml-kem")]
+#[test]
+fn our_client_gets_x25519_without_a_retry_from_a_server_lacking_the_hybrid() {
+    let server = retain_groups(aws_lc_rs::default_provider(), &[NamedGroup::X25519]);
+    assert_negotiates(rustls_rustcrypto::provider(), server, NamedGroup::X25519);
+}

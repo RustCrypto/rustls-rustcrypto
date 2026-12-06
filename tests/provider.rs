@@ -58,7 +58,7 @@ fn kx_groups_follow_the_aws_lc_rs_order() {
         NamedGroup::secp384r1,
     ];
     if cfg!(feature = "ml-kem") {
-        expected.push(NamedGroup::X25519MLKEM768);
+        expected.insert(0, NamedGroup::X25519MLKEM768);
     }
 
     assert_eq!(kx_groups(&rustls_rustcrypto::provider()), expected);

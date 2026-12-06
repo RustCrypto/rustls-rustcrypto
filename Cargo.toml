@@ -44,7 +44,7 @@ zeroize = { version = "1", default-features = false }
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "ring"] }
 
 [features]
 default = ["ml-kem", "precomputed-tables", "std", "tls12", "zeroize"]
