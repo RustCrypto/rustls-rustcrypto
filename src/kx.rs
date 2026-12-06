@@ -110,8 +110,8 @@ macro_rules! impl_kx {
 impl_kx! {SecP256R1, rustls::NamedGroup::secp256r1, p256::ecdh::EphemeralSecret, p256::PublicKey}
 impl_kx! {SecP384R1, rustls::NamedGroup::secp384r1, p384::ecdh::EphemeralSecret, p384::PublicKey}
 
-// rustls sends the X25519 share of the hybrid as a second share only while the hybrid is first
-// and X25519 is listed, which spares a retry with a server that lacks the hybrid.
+// rustls sends the X25519 part of the hybrid as a second share only while the hybrid is first
+// and X25519 is in the list. A server without the hybrid then answers without a retry.
 pub const ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
     #[cfg(feature = "ml-kem")]
     &hybrid::X25519MlKem768,
