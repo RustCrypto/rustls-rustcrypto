@@ -218,3 +218,32 @@ fn our_client_gets_x25519_without_a_retry_from_a_server_lacking_the_hybrid() {
     let server = retain_groups(aws_lc_rs::default_provider(), &[NamedGroup::X25519]);
     assert_negotiates(rustls_rustcrypto::provider(), server, NamedGroup::X25519);
 }
+
+#[cfg(feature = "ml-dsa")]
+const ML_DSA: [(SignatureScheme, &SignatureAlgorithm); 3] = [
+    (SignatureScheme::ML_DSA_44, &rcgen::PKCS_ML_DSA_44),
+    (SignatureScheme::ML_DSA_65, &rcgen::PKCS_ML_DSA_65),
+    (SignatureScheme::ML_DSA_87, &rcgen::PKCS_ML_DSA_87),
+];
+
+#[cfg(feature = "ml-dsa")]
+#[test]
+fn our_client_verifies_ml_dsa_certificates_of_an_aws_lc_rs_server() {
+    for (scheme, alg) in ML_DSA {
+        let identity = setup_identity(alg);
+        let client = rustls_rustcrypto::provider();
+        let outcome = handshake(client, aws_lc_rs::default_provider(), &identity).unwrap();
+        assert_eq!(outcome.scheme, scheme);
+    }
+}
+
+#[cfg(feature = "ml-dsa")]
+#[test]
+fn our_server_signs_with_ml_dsa_certificates_for_an_aws_lc_rs_client() {
+    for (scheme, alg) in ML_DSA {
+        let identity = setup_identity(alg);
+        let server = rustls_rustcrypto::provider();
+        let outcome = handshake(aws_lc_rs::default_provider(), server, &identity).unwrap();
+        assert_eq!(outcome.scheme, scheme);
+    }
+}
