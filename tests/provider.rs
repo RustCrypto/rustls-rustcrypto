@@ -52,13 +52,24 @@ fn first_tls13_suite_takes_a_256_bit_key() {
 
 #[test]
 fn kx_groups_follow_the_aws_lc_rs_order() {
+    let mut expected = vec![
+        NamedGroup::X25519,
+        NamedGroup::secp256r1,
+        NamedGroup::secp384r1,
+    ];
+    if cfg!(feature = "ml-kem") {
+        expected.push(NamedGroup::X25519MLKEM768);
+    }
+
+    assert_eq!(kx_groups(&rustls_rustcrypto::provider()), expected);
+}
+
+#[cfg(feature = "ml-kem")]
+#[test]
+fn kx_groups_match_the_aws_lc_rs_provider() {
     assert_eq!(
         kx_groups(&rustls_rustcrypto::provider()),
-        [
-            NamedGroup::X25519,
-            NamedGroup::secp256r1,
-            NamedGroup::secp384r1,
-        ]
+        kx_groups(&rustls::crypto::aws_lc_rs::default_provider())
     );
 }
 
@@ -90,7 +101,6 @@ fn preference_order_matches_the_ring_provider() {
     let theirs = ring::default_provider();
 
     assert_eq!(cipher_suites(&ours), cipher_suites(&theirs));
-    assert_eq!(kx_groups(&ours), kx_groups(&theirs));
     assert_eq!(
         ours.signature_verification_algorithms.supported_schemes(),
         theirs.signature_verification_algorithms.supported_schemes()

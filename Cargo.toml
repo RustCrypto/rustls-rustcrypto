@@ -28,6 +28,7 @@ ecdsa = { version = "0.17", default-features = false, features = ["alloc"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["pkcs8"] }
 getrandom = { version = "0.4", default-features = false, features = ["sys_rng"] }
 hmac = { version = "0.13", default-features = false }
+ml-kem = { version = "0.3", default-features = false, features = ["hazmat"], optional = true }
 p256 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
 p384 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
 paste = { version = "1", default-features = false }
@@ -39,15 +40,19 @@ sec1 = { version = "0.8", default-features = false }
 sha2 = { version = "0.11", default-features = false }
 signature = { version = "3", default-features = false }
 x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
+zeroize = { version = "1", default-features = false }
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "ring"] }
 
 [features]
-default = ["precomputed-tables", "std", "tls12", "zeroize"]
+default = ["ml-kem", "precomputed-tables", "std", "tls12", "zeroize"]
 logging = ["rustls/logging"]
 tls12 = ["rustls/tls12"]
+
+# The X25519MLKEM768 key exchange.
+ml-kem = ["dep:ml-kem"]
 
 # Only enable feature in upstream if there is an overall effect e.g. aead/alloc in-place
 # zeroize is another typical that can be turned off
@@ -55,8 +60,8 @@ tls12 = ["rustls/tls12"]
 # TODO: go through all of these that what gets exposed re: std error type
 std = ["alloc", "pki-types/std", "rustls/std"]
 # TODO: go through all of these to ensure to_vec etc. impls are exposed
-alloc = ["pki-types/alloc", "aead/alloc", "ed25519-dalek/alloc"]
-zeroize = ["ed25519-dalek/zeroize", "x25519-dalek/zeroize"]
+alloc = ["pki-types/alloc", "aead/alloc", "ed25519-dalek/alloc", "ml-kem?/alloc"]
+zeroize = ["ed25519-dalek/zeroize", "ml-kem?/zeroize", "x25519-dalek/zeroize"]
 
 # Tables of multiples of each base point: faster key generation and signing for memory.
 # The P-256 and P-384 tables are built on first use, so this enables `std` in those crates.
