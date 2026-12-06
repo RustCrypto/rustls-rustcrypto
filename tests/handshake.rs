@@ -1,0 +1,185 @@
+#![cfg(feature = "std")]
+
+use std::sync::{Arc, Mutex};
+
+use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, SignatureAlgorithm};
+use rustls::client::WebPkiServerVerifier;
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::{CryptoProvider, aws_lc_rs};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
+use rustls::{
+    ClientConfig, ClientConnection, ConnectionCommon, DigitallySignedStruct, Error, HandshakeKind,
+    NamedGroup, RootCertStore, ServerConfig, ServerConnection, SideData, SignatureScheme,
+};
+
+struct Identity {
+    root: CertificateDer<'static>,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivatePkcs8KeyDer<'static>,
+}
+
+fn setup_identity(alg: &'static SignatureAlgorithm) -> Identity {
+    let root_key = KeyPair::generate_for(alg).unwrap();
+    let mut root_params = CertificateParams::new(Vec::new()).unwrap();
+    root_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    let root = root_params.self_signed(&root_key).unwrap();
+    let issuer = Issuer::new(root_params, root_key);
+
+    let key = KeyPair::generate_for(alg).unwrap();
+    let leaf = CertificateParams::new(vec!["localhost".to_owned()])
+        .unwrap()
+        .signed_by(&key, &issuer)
+        .unwrap();
+    Identity {
+        root: root.der().clone(),
+        chain: vec![leaf.der().clone()],
+        key: PrivatePkcs8KeyDer::from(key.serialize_der()),
+    }
+}
+
+#[derive(Debug)]
+struct RecordingVerifier {
+    inner: Arc<WebPkiServerVerifier>,
+    scheme: Mutex<Option<SignatureScheme>>,
+}
+
+impl ServerCertVerifier for RecordingVerifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, Error> {
+        self.inner
+            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        self.inner.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        let valid = self.inner.verify_tls13_signature(message, cert, dss)?;
+        *self.scheme.lock().unwrap() = Some(dss.scheme);
+        Ok(valid)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.inner.supported_verify_schemes()
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct Outcome {
+    group: NamedGroup,
+    scheme: SignatureScheme,
+    kind: HandshakeKind,
+}
+
+fn transfer<L: SideData, R: SideData>(
+    from: &mut ConnectionCommon<L>,
+    to: &mut ConnectionCommon<R>,
+) -> Result<(), Error> {
+    let mut tls = Vec::new();
+    while from.wants_write() {
+        from.write_tls(&mut tls).unwrap();
+    }
+    let mut pending = tls.as_slice();
+    while !pending.is_empty() {
+        to.read_tls(&mut pending).unwrap();
+        to.process_new_packets()?;
+    }
+    Ok(())
+}
+
+fn handshake(
+    client: CryptoProvider,
+    server: CryptoProvider,
+    identity: &Identity,
+) -> Result<Outcome, Error> {
+    let server = ServerConfig::builder_with_provider(Arc::new(server))
+        .with_protocol_versions(&[&rustls::version::TLS13])?
+        .with_no_client_auth()
+        .with_single_cert(
+            identity.chain.clone(),
+            PrivateKeyDer::Pkcs8(identity.key.clone_key()),
+        )?;
+
+    let client = Arc::new(client);
+    let mut roots = RootCertStore::empty();
+    roots.add(identity.root.clone())?;
+    let verifier = Arc::new(RecordingVerifier {
+        inner: WebPkiServerVerifier::builder_with_provider(Arc::new(roots), client.clone())
+            .build()
+            .unwrap(),
+        scheme: Mutex::new(None),
+    });
+    let client = ClientConfig::builder_with_provider(client)
+        .with_protocol_versions(&[&rustls::version::TLS13])?
+        .dangerous()
+        .with_custom_certificate_verifier(verifier.clone())
+        .with_no_client_auth();
+
+    let name = ServerName::try_from("localhost").unwrap();
+    let mut client = ClientConnection::new(Arc::new(client), name)?;
+    let mut server = ServerConnection::new(Arc::new(server))?;
+    for _ in 0..3 {
+        transfer(&mut client, &mut server)?;
+        transfer(&mut server, &mut client)?;
+    }
+    assert!(!client.is_handshaking() && !server.is_handshaking());
+
+    Ok(Outcome {
+        group: client.negotiated_key_exchange_group().unwrap().name(),
+        scheme: verifier.scheme.lock().unwrap().unwrap(),
+        kind: client.handshake_kind().unwrap(),
+    })
+}
+
+#[test]
+fn our_client_negotiates_x25519_with_an_aws_lc_rs_server() {
+    let identity = setup_identity(&rcgen::PKCS_ECDSA_P256_SHA256);
+    let outcome = handshake(
+        rustls_rustcrypto::provider(),
+        aws_lc_rs::default_provider(),
+        &identity,
+    );
+    assert_eq!(
+        outcome,
+        Ok(Outcome {
+            group: NamedGroup::X25519,
+            scheme: SignatureScheme::ECDSA_NISTP256_SHA256,
+            kind: HandshakeKind::Full,
+        })
+    );
+}
+
+#[test]
+fn our_server_negotiates_x25519_with_an_aws_lc_rs_client() {
+    let identity = setup_identity(&rcgen::PKCS_ECDSA_P256_SHA256);
+    let outcome = handshake(
+        aws_lc_rs::default_provider(),
+        rustls_rustcrypto::provider(),
+        &identity,
+    );
+    assert_eq!(
+        outcome,
+        Ok(Outcome {
+            group: NamedGroup::X25519,
+            scheme: SignatureScheme::ECDSA_NISTP256_SHA256,
+            kind: HandshakeKind::Full,
+        })
+    );
+}

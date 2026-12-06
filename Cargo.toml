@@ -41,7 +41,8 @@ signature = { version = "3", default-features = false }
 x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
 
 [dev-dependencies]
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "ring"] }
 
 [features]
 default = ["precomputed-tables", "std", "tls12", "zeroize"]
