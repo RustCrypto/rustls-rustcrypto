@@ -955,17 +955,10 @@ impl<const KEY_SIZE: usize> KeySchedule<KEY_SIZE> {
         //     raise MessageLimitReachedError
         //   self.seq += 1
 
-        // Determine the maximum sequence number using the AEAD nonce's length in bits.
-        // Do this as an u128 to prevent overflowing.
-        let max_seq_num = (1u128 << (NONCE_LEN * 8)) - 1;
-
-        // Promote the u32 sequence number to an u128 and compare against the maximum allowed
-        // sequence number.
-        if u128::from(self.seq_num) >= max_seq_num {
-            return Err(());
-        }
-
-        // A `u32` never reaches `max_seq_num`, so the increment itself is checked.
+        // The sequence number is a `u32`, far below the limit above, so the width of the
+        // counter is what bounds the number of messages. The reference compares the counter
+        // with the 96-bit limit, which it never reaches, and then adds one unchecked: after
+        // 2^32 - 1 messages that wraps to zero and reuses a nonce.
         self.seq_num = self.seq_num.checked_add(1).ok_or(())?;
         Ok(())
     }
@@ -1210,6 +1203,25 @@ mod tests {
         for (suite, expected) in testcases {
             assert_eq!(suite.fips(), *expected && crate::fips());
         }
+    }
+
+    #[test]
+    fn sequence_number_stops_at_its_limit_without_reusing_a_nonce() {
+        let mut key_schedule = KeySchedule::<AES_128_KEY_LEN> {
+            aead: &aead::AES_128_GCM,
+            key: AeadKey([0; AES_128_KEY_LEN]),
+            base_nonce: [0; NONCE_LEN],
+            seq_num: u32::MAX - 1,
+        };
+        let first = key_schedule.compute_nonce();
+
+        key_schedule.increment_seq_num().unwrap();
+        let last = key_schedule.compute_nonce();
+        assert_ne!(first, last);
+
+        assert_eq!(key_schedule.increment_seq_num(), Err(()));
+        assert_eq!(key_schedule.seq_num, u32::MAX);
+        assert_eq!(key_schedule.compute_nonce(), last);
     }
 
     #[test]
