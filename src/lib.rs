@@ -283,6 +283,8 @@ mod aead;
 pub mod composite;
 mod hash;
 mod hmac;
+/// Hybrid public key encryption (HPKE).
+pub mod hpke;
 mod kx;
 #[cfg(feature = "ml-kem")]
 mod pq;
@@ -303,4 +305,9 @@ pub use ticketer::Ticketer;
 // The RustCrypto crates have no FIPS mode.
 pub(crate) fn fips() -> bool {
     false
+}
+
+// `OtherError` has a field only where rustls has `std`, and this crate cannot tell whether it does.
+pub(crate) fn unspecified_err(_e: ()) -> Error {
+    Error::General("unspecified error".into())
 }
