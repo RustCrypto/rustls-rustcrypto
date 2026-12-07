@@ -76,6 +76,8 @@ local checkouts and their provasm backends:
 | `ml-dsa` | `../../signatures` | `provasm-backend` |
 | `ml-kem`, `module-lattice` | `../../KEMs-next` | `provasm-backend-wipe-next` |
 | `p256`, `p384`, `primeorder`, `primefield`, `wnaf` | `../../elliptic-curves` | `provasm-backend` |
+| `rsa` | `../../rsa` | `public-exponent-vartime` |
+| `crypto-bigint` | `../../crypto-bigint` | `boxed-pow-vartime` |
 
 Those checkouts depend on `../../provasm/crates` by path. All other RustCrypto
 crates come from crates.io at the versions of `Cargo.lock`. The lock file holds

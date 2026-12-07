@@ -56,6 +56,7 @@ x25519-dalek = { version = "3", features = ["getrandom", "static_secrets"] }
 # Remove this block to measure the crates.io releases.
 [patch.crates-io]
 aes-gcm = { path = "../../aeads/aes-gcm" }
+crypto-bigint = { path = "../../crypto-bigint" }
 curve25519-dalek = { path = "../../curve25519-dalek/curve25519-dalek" }
 ed25519-dalek = { path = "../../curve25519-dalek/ed25519-dalek" }
 ml-dsa = { path = "../../signatures/ml-dsa" }
@@ -65,6 +66,7 @@ p256 = { path = "../../elliptic-curves/p256" }
 p384 = { path = "../../elliptic-curves/p384" }
 primefield = { path = "../../elliptic-curves/primefield" }
 primeorder = { path = "../../elliptic-curves/primeorder" }
+rsa = { path = "../../rsa" }
 wnaf = { path = "../../elliptic-curves/wnaf" }
 x25519-dalek = { path = "../../curve25519-dalek/x25519-dalek" }
 
