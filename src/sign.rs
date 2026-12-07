@@ -262,7 +262,8 @@ fn rsa_key_pair_from_pkcs8(pkcs8: &[u8]) -> Result<rsa::PrivateKey, String> {
 fn rsa_key_pair_from_der(pkcs1: &[u8]) -> Result<rsa::PrivateKey, String> {
     let key_pair = rsa::PrivateKey::from_pkcs1_der(pkcs1).map_err(|e| e.to_string())?;
 
-    // The rsa crate has no bounds on the modulus.
+    // The rsa crate bounds the modulus of a public key (1024 to 8192 bits) and of a key it
+    // generates, and not of a private key it parses.
     let bits = key_pair.n().bit_width();
     if bits < RSA_MIN_MODULUS_BITS {
         return Err("TooSmall".into());
