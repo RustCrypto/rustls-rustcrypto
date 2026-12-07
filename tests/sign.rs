@@ -25,6 +25,11 @@ const KEY_TYPES: &[(&SignatureAlgorithm, SignatureScheme)] = &[
     ),
     (&rcgen::PKCS_ED25519, SignatureScheme::ED25519),
     (&rcgen::PKCS_RSA_SHA256, SignatureScheme::RSA_PSS_SHA256),
+    (&rcgen::PKCS_RSA_SHA256, SignatureScheme::RSA_PSS_SHA384),
+    (&rcgen::PKCS_RSA_SHA256, SignatureScheme::RSA_PSS_SHA512),
+    (&rcgen::PKCS_RSA_SHA256, SignatureScheme::RSA_PKCS1_SHA256),
+    (&rcgen::PKCS_RSA_SHA256, SignatureScheme::RSA_PKCS1_SHA384),
+    (&rcgen::PKCS_RSA_SHA256, SignatureScheme::RSA_PKCS1_SHA512),
     #[cfg(feature = "ml-dsa")]
     (&rcgen::PKCS_ML_DSA_44, SignatureScheme::ML_DSA_44),
     #[cfg(feature = "ml-dsa")]
