@@ -10,8 +10,9 @@ use serde_json::Value;
 
 const RUSTCRYPTO: &str = "rustcrypto";
 const AWS_LC_RS: &str = "aws-lc-rs";
+const RING: &str = "ring";
 const GRAVIOLA: &str = "graviola";
-const COLUMNS: [&str; 5] = [RUSTCRYPTO, AWS_LC_RS, "ring", GRAVIOLA, "libcrux-ml-kem"];
+const COLUMNS: [&str; 5] = [RUSTCRYPTO, AWS_LC_RS, RING, GRAVIOLA, "libcrux-ml-kem"];
 
 // The input size in bytes, or zero, and the label.
 type Case = (u64, String);
@@ -101,7 +102,7 @@ fn render(results: &Results) -> String {
             .into_iter()
             .filter(|column| cases.values().any(|case| case.contains_key(column)))
             .collect();
-        let ratios: Vec<&str> = [AWS_LC_RS, GRAVIOLA]
+        let ratios: Vec<&str> = [AWS_LC_RS, RING, GRAVIOLA]
             .into_iter()
             .filter(|column| columns.contains(&RUSTCRYPTO) && columns.contains(column))
             .collect();
@@ -176,10 +177,13 @@ mod tests {
         let results = setup_results(&[
             ("x25519-ecdh", 0, "", "dalek", 3000.0),
             ("x25519-ecdh", 0, "", "aws-lc-rs", 2000.0),
+            ("x25519-ecdh", 0, "", "ring", 4000.0),
             ("x25519-ecdh", 0, "", "graviola", 6000.0),
         ]);
         let table = render(&results);
-        assert!(table.contains("|  | 3.00 us | 2.00 us | 6.00 us | 1.50 | 0.50 |"));
+        assert!(
+            table.contains("|  | 3.00 us | 2.00 us | 4.00 us | 6.00 us | 1.50 | 0.75 | 0.50 |")
+        );
     }
 
     #[test]
