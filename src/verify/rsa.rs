@@ -96,3 +96,56 @@ impl_generic_rsa_verifer!(
     pss::VerifyingKey<Sha512>,
     pss::Signature
 );
+
+/// `sha256WithRSAEncryption`, `sha384WithRSAEncryption` and `sha512WithRSAEncryption` without
+/// the NULL parameters RFC 4055 asks for. Some certificates leave them out.
+const RSA_PKCS1_SHA256_ABSENT_PARAMS_ID: AlgorithmIdentifier = AlgorithmIdentifier::from_slice(&[
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b,
+]);
+const RSA_PKCS1_SHA384_ABSENT_PARAMS_ID: AlgorithmIdentifier = AlgorithmIdentifier::from_slice(&[
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c,
+]);
+const RSA_PKCS1_SHA512_ABSENT_PARAMS_ID: AlgorithmIdentifier = AlgorithmIdentifier::from_slice(&[
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d,
+]);
+
+impl_generic_rsa_verifer!(
+    RSA_PKCS1_SHA256_ABSENT_PARAMS,
+    alg_id::RSA_ENCRYPTION,
+    RSA_PKCS1_SHA256_ABSENT_PARAMS_ID,
+    pkcs1v15::VerifyingKey<Sha256>,
+    pkcs1v15::Signature
+);
+impl_generic_rsa_verifer!(
+    RSA_PKCS1_SHA384_ABSENT_PARAMS,
+    alg_id::RSA_ENCRYPTION,
+    RSA_PKCS1_SHA384_ABSENT_PARAMS_ID,
+    pkcs1v15::VerifyingKey<Sha384>,
+    pkcs1v15::Signature
+);
+impl_generic_rsa_verifer!(
+    RSA_PKCS1_SHA512_ABSENT_PARAMS,
+    alg_id::RSA_ENCRYPTION,
+    RSA_PKCS1_SHA512_ABSENT_PARAMS_ID,
+    pkcs1v15::VerifyingKey<Sha512>,
+    pkcs1v15::Signature
+);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absent_params_identifiers_are_the_usual_ones_without_the_null() {
+        let pairs = [
+            (RSA_PKCS1_SHA256_ABSENT_PARAMS_ID, alg_id::RSA_PKCS1_SHA256),
+            (RSA_PKCS1_SHA384_ABSENT_PARAMS_ID, alg_id::RSA_PKCS1_SHA384),
+            (RSA_PKCS1_SHA512_ABSENT_PARAMS_ID, alg_id::RSA_PKCS1_SHA512),
+        ];
+        for (absent, usual) in pairs {
+            let (head, null) = usual.as_ref().split_at(usual.as_ref().len() - 2);
+            assert_eq!(absent.as_ref(), head);
+            assert_eq!(null, [0x05, 0x00]);
+        }
+    }
+}

@@ -32,6 +32,7 @@ ml-dsa = { version = "0.1", default-features = false, features = ["pkcs8", "rand
 ml-kem = { version = "0.3", default-features = false, features = ["hazmat"], optional = true }
 p256 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
 p384 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
+p521 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
 paste = { version = "1", default-features = false }
 pkcs8 = { version = "0.11", default-features = false }
 pki-types = { package = "rustls-pki-types", version = "1", default-features = false }
@@ -44,6 +45,7 @@ x25519-dalek = { version = "3", default-features = false, features = ["static_se
 zeroize = { version = "1", default-features = false }
 
 [dev-dependencies]
+serde_json = "1"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs_unstable"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "ring"] }
 

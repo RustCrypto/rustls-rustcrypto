@@ -1,0 +1,13 @@
+# Wycheproof vectors
+
+Copied unchanged from <https://github.com/C2SP/wycheproof>, directory `testvectors_v1`, at commit
+`90e36738d5898fa2e0cdaaa1ec83e774789c42d6`. SHA-256 of each file:
+
+```
+7992c793446c4fe4668fee9f6caa146159175f6e2674374927dc0b3a72b559b1  ecdsa_secp256r1_sha256_test.json
+cefd9794af0f611620220e5d8cdd2b6daeb7de3452e731016fadb1a293929401  ecdsa_secp256r1_sha512_test.json
+a8488a4da1f8c5bf20ba5cb0c490cc164f9cb09e3da9939229b4fea05ac5def6  ecdsa_secp384r1_sha256_test.json
+3d6f7a0d5cf8a605d10da55e4e5c25faf5ab7e3922d298b3facf0e90888eb6dc  ecdsa_secp384r1_sha384_test.json
+f7c48a533bdf6c30af1988b27e1dc8bd39ad295ca0838b333c602ebc42c8af05  ecdsa_secp384r1_sha512_test.json
+23f2a350be743907c5e32781e1219724c7703edc2a600b511725e9e6ed3bf917  ecdsa_secp521r1_sha512_test.json
+```
