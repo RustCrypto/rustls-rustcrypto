@@ -523,6 +523,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hybrid-array",
  "num-traits",
+ "provasm-fastmul",
  "rand_core",
  "serdect",
  "subtle",
@@ -1523,6 +1524,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "provasm-fastmul"
+version = "0.0.0"
+dependencies = [
+ "provasm-core",
+]
+
+[[package]]
 name = "provasm-keccak"
 version = "0.0.0"
 dependencies = [
@@ -1798,6 +1806,7 @@ dependencies = [
  "chacha20poly1305",
  "cmac",
  "criterion",
+ "crypto-bigint",
  "ed25519-dalek",
  "getrandom 0.4.3",
  "graviola",

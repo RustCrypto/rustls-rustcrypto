@@ -42,6 +42,7 @@ p521 = { version = "0.14", features = ["ecdh", "getrandom"] }
 pbkdf2 = "0.13"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 ring = "0.17"
+crypto-bigint = "0.7"
 rsa = { version = "0.10", features = ["encoding"] }
 rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "aws-lc-rs", "ring"] }
 rustls-graviola = "0.4.6"
@@ -51,6 +52,11 @@ sha2 = "0.11"
 sha3 = "0.12"
 shake = "0.1"
 x25519-dalek = { version = "3", features = ["getrandom", "static_secrets"] }
+
+[features]
+# The two RSA speed-ups of the local checkouts, off by default as in the crates.
+rsa-base-blinding-only = ["rsa/base-blinding-only"]
+rsa-provasm = ["crypto-bigint/provasm"]
 
 # The "rustcrypto" cases measure the local checkouts with the provasm backends.
 # Remove this block to measure the crates.io releases.
