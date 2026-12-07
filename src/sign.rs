@@ -19,7 +19,7 @@ use rustls::{Error, SignatureAlgorithm, SignatureScheme};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use signature::{RandomizedSigner, Signer as _};
 
-use crate::webpki_algs::signature::RSA_MIN_MODULUS_BITS;
+use crate::verify::RSA_MIN_MODULUS_BITS;
 
 #[cfg(feature = "ml-dsa")]
 mod composite;
