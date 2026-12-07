@@ -1,5 +1,5 @@
-use rustls::crypto::{CryptoProvider, ring};
-use rustls::{CipherSuite, NamedGroup, SignatureScheme};
+use rustls::crypto::{CryptoProvider, aws_lc_rs, ring};
+use rustls::{CipherSuite, NamedGroup, SignatureScheme, SupportedCipherSuite};
 
 fn cipher_suites(provider: &CryptoProvider) -> Vec<CipherSuite> {
     provider
@@ -9,12 +9,36 @@ fn cipher_suites(provider: &CryptoProvider) -> Vec<CipherSuite> {
         .collect()
 }
 
+fn confidentiality_limits(provider: &CryptoProvider) -> Vec<(CipherSuite, u64)> {
+    let mut limits: Vec<_> = provider
+        .cipher_suites
+        .iter()
+        .map(|suite| match suite {
+            SupportedCipherSuite::Tls12(suite) => suite.common.confidentiality_limit,
+            SupportedCipherSuite::Tls13(suite) => suite.common.confidentiality_limit,
+        })
+        .zip(cipher_suites(provider))
+        .map(|(limit, suite)| (suite, limit))
+        .collect();
+    limits.sort_by_key(|(suite, _)| u16::from(*suite));
+    limits
+}
+
 fn kx_groups(provider: &CryptoProvider) -> Vec<NamedGroup> {
     provider
         .kx_groups
         .iter()
         .map(|group| group.name())
         .collect()
+}
+
+#[test]
+fn confidentiality_limits_match_aws_lc_rs() {
+    let ours = confidentiality_limits(&rustls_rustcrypto::provider());
+    let mut theirs = confidentiality_limits(&aws_lc_rs::default_provider());
+    theirs.retain(|(suite, _)| ours.iter().any(|(ours, _)| ours == suite));
+
+    assert_eq!(ours, theirs);
 }
 
 #[test]
