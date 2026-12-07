@@ -100,6 +100,10 @@ impl SupportedKxGroup for MlKem {
         self.group
     }
 
+    fn fips(&self) -> bool {
+        crate::fips()
+    }
+
     fn usable_for_version(&self, version: ProtocolVersion) -> bool {
         version == ProtocolVersion::TLSv1_3
     }

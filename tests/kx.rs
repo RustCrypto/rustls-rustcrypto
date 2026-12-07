@@ -39,3 +39,33 @@ fn x25519_refuses_a_share_of_the_wrong_length() {
         Some(Error::from(PeerMisbehaved::InvalidKeyShare))
     );
 }
+
+#[test]
+fn nist_groups_refuse_a_compressed_share_as_aws_lc_rs_does() {
+    use p256::elliptic_curve::sec1::ToSec1Point;
+
+    let scalar = p256::NonZeroScalar::new(p256::Scalar::from(7u64)).unwrap();
+    let key = p256::PublicKey::from_secret_scalar(&scalar);
+    let (point, uncompressed) = (key.to_sec1_point(true), key.to_sec1_point(false));
+    let expected = Error::from(PeerMisbehaved::InvalidKeyShare);
+
+    for provider in [
+        rustls_rustcrypto::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ] {
+        let mut groups = provider.kx_groups.iter();
+        let group = groups
+            .find(|group| group.name() == NamedGroup::secp256r1)
+            .unwrap();
+        let outcome = group.start().unwrap().complete(point.as_bytes());
+        assert_eq!(outcome.err(), Some(expected.clone()));
+
+        assert!(
+            group
+                .start()
+                .unwrap()
+                .complete(uncompressed.as_bytes())
+                .is_ok()
+        );
+    }
+}

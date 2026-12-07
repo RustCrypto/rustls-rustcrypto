@@ -299,3 +299,9 @@ mod verify;
 
 #[cfg(feature = "std")]
 pub use ticketer::Ticketer;
+
+/// Are we in FIPS mode?
+// The RustCrypto crates have no FIPS mode.
+pub(crate) fn fips() -> bool {
+    false
+}
