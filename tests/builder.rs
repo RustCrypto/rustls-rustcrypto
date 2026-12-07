@@ -3,7 +3,7 @@ use std::sync::Arc;
 use rustls::ClientConfig as RusTlsClientConfig;
 use rustls::ServerConfig as RusTlsServerConfig;
 
-use rustls_rustcrypto::provider as rustcrypto_provider;
+use rustls_rustcrypto::default_provider as rustcrypto_provider;
 
 mod fake_time;
 use fake_time::FakeTime;

@@ -170,20 +170,27 @@ fn assert_negotiates(client: CryptoProvider, server: CryptoProvider, group: Name
 
 #[test]
 fn our_client_negotiates_x25519_with_an_aws_lc_rs_server() {
-    let client = retain_groups(rustls_rustcrypto::provider(), &[NamedGroup::X25519]);
+    let client = retain_groups(rustls_rustcrypto::default_provider(), &[NamedGroup::X25519]);
     assert_negotiates(client, aws_lc_rs::default_provider(), NamedGroup::X25519);
 }
 
 #[test]
 fn our_server_negotiates_x25519_with_an_aws_lc_rs_client() {
     let client = retain_groups(aws_lc_rs::default_provider(), &[NamedGroup::X25519]);
-    assert_negotiates(client, rustls_rustcrypto::provider(), NamedGroup::X25519);
+    assert_negotiates(
+        client,
+        rustls_rustcrypto::default_provider(),
+        NamedGroup::X25519,
+    );
 }
 
 #[cfg(feature = "ml-kem")]
 #[test]
 fn our_client_negotiates_x25519mlkem768_with_an_aws_lc_rs_server() {
-    let client = retain_groups(rustls_rustcrypto::provider(), &[NamedGroup::X25519MLKEM768]);
+    let client = retain_groups(
+        rustls_rustcrypto::default_provider(),
+        &[NamedGroup::X25519MLKEM768],
+    );
     let group = NamedGroup::X25519MLKEM768;
     assert_negotiates(client, aws_lc_rs::default_provider(), group);
 }
@@ -193,7 +200,7 @@ fn our_client_negotiates_x25519mlkem768_with_an_aws_lc_rs_server() {
 fn our_server_negotiates_x25519mlkem768_with_an_aws_lc_rs_client() {
     let client = retain_groups(aws_lc_rs::default_provider(), &[NamedGroup::X25519MLKEM768]);
     let group = NamedGroup::X25519MLKEM768;
-    assert_negotiates(client, rustls_rustcrypto::provider(), group);
+    assert_negotiates(client, rustls_rustcrypto::default_provider(), group);
 }
 
 #[cfg(feature = "ml-kem")]
@@ -201,13 +208,13 @@ fn our_server_negotiates_x25519mlkem768_with_an_aws_lc_rs_client() {
 fn default_providers_negotiate_x25519mlkem768_in_both_directions() {
     let group = NamedGroup::X25519MLKEM768;
     assert_negotiates(
-        rustls_rustcrypto::provider(),
+        rustls_rustcrypto::default_provider(),
         aws_lc_rs::default_provider(),
         group,
     );
     assert_negotiates(
         aws_lc_rs::default_provider(),
-        rustls_rustcrypto::provider(),
+        rustls_rustcrypto::default_provider(),
         group,
     );
 }
@@ -216,7 +223,11 @@ fn default_providers_negotiate_x25519mlkem768_in_both_directions() {
 #[test]
 fn our_client_gets_x25519_without_a_retry_from_a_server_lacking_the_hybrid() {
     let server = retain_groups(aws_lc_rs::default_provider(), &[NamedGroup::X25519]);
-    assert_negotiates(rustls_rustcrypto::provider(), server, NamedGroup::X25519);
+    assert_negotiates(
+        rustls_rustcrypto::default_provider(),
+        server,
+        NamedGroup::X25519,
+    );
 }
 
 #[cfg(feature = "ml-dsa")]
@@ -231,7 +242,7 @@ const ML_DSA: [(SignatureScheme, &SignatureAlgorithm); 3] = [
 fn our_client_verifies_ml_dsa_certificates_of_an_aws_lc_rs_server() {
     for (scheme, alg) in ML_DSA {
         let identity = setup_identity(alg);
-        let client = rustls_rustcrypto::provider();
+        let client = rustls_rustcrypto::default_provider();
         let outcome = handshake(client, aws_lc_rs::default_provider(), &identity).unwrap();
         assert_eq!(outcome.scheme, scheme);
     }
@@ -242,8 +253,64 @@ fn our_client_verifies_ml_dsa_certificates_of_an_aws_lc_rs_server() {
 fn our_server_signs_with_ml_dsa_certificates_for_an_aws_lc_rs_client() {
     for (scheme, alg) in ML_DSA {
         let identity = setup_identity(alg);
-        let server = rustls_rustcrypto::provider();
+        let server = rustls_rustcrypto::default_provider();
         let outcome = handshake(aws_lc_rs::default_provider(), server, &identity).unwrap();
         assert_eq!(outcome.scheme, scheme);
+    }
+}
+
+fn setup_ours_with_every_group(group: NamedGroup) -> CryptoProvider {
+    let provider = CryptoProvider {
+        kx_groups: rustls_rustcrypto::ALL_KX_GROUPS.to_vec(),
+        ..rustls_rustcrypto::default_provider()
+    };
+    retain_groups(provider, &[group])
+}
+
+fn setup_aws_lc_rs_with_every_group(group: NamedGroup) -> CryptoProvider {
+    let provider = CryptoProvider {
+        kx_groups: aws_lc_rs::ALL_KX_GROUPS.to_vec(),
+        ..aws_lc_rs::default_provider()
+    };
+    retain_groups(provider, &[group])
+}
+
+#[cfg(feature = "ml-kem")]
+#[test]
+fn every_group_of_ours_is_one_of_aws_lc_rs() {
+    let names = |groups: &[&'static dyn rustls::crypto::SupportedKxGroup]| -> Vec<NamedGroup> {
+        groups.iter().map(|group| group.name()).collect()
+    };
+
+    assert_eq!(
+        names(rustls_rustcrypto::ALL_KX_GROUPS),
+        names(aws_lc_rs::ALL_KX_GROUPS)
+    );
+}
+
+#[test]
+fn our_client_negotiates_every_group_with_an_aws_lc_rs_server() {
+    for group in rustls_rustcrypto::ALL_KX_GROUPS {
+        let group = group.name();
+        let client = setup_ours_with_every_group(group);
+        assert_negotiates(client, setup_aws_lc_rs_with_every_group(group), group);
+    }
+}
+
+#[test]
+fn our_server_negotiates_every_group_with_an_aws_lc_rs_client() {
+    for group in rustls_rustcrypto::ALL_KX_GROUPS {
+        let group = group.name();
+        let client = setup_aws_lc_rs_with_every_group(group);
+        assert_negotiates(client, setup_ours_with_every_group(group), group);
+    }
+}
+
+#[test]
+fn our_client_and_server_negotiate_every_group() {
+    for group in rustls_rustcrypto::ALL_KX_GROUPS {
+        let group = group.name();
+        let client = setup_ours_with_every_group(group);
+        assert_negotiates(client, setup_ours_with_every_group(group), group);
     }
 }

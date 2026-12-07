@@ -53,7 +53,7 @@ fn decode_hex(hex: &str) -> Vec<u8> {
 }
 
 fn find_verifier(scheme: SignatureScheme) -> &'static dyn SignatureVerificationAlgorithm {
-    let (_, verifiers) = rustls_rustcrypto::provider()
+    let (_, verifiers) = rustls_rustcrypto::default_provider()
         .signature_verification_algorithms
         .mapping
         .iter()

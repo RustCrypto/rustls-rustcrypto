@@ -1,4 +1,4 @@
-#![cfg(feature = "ml-dsa")]
+#![cfg(all(feature = "ml-dsa", feature = "std"))]
 
 use std::sync::{Arc, Mutex};
 
@@ -34,7 +34,7 @@ fn decode_hex(hex: &str) -> Vec<u8> {
 }
 
 fn find_verifier() -> &'static dyn SignatureVerificationAlgorithm {
-    let (_, verifiers) = rustls_rustcrypto::provider()
+    let (_, verifiers) = rustls_rustcrypto::default_provider()
         .signature_verification_algorithms
         .mapping
         .iter()
@@ -51,7 +51,7 @@ fn verify(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
 
 fn setup_signing_key() -> Arc<dyn SigningKey> {
     let der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(decode_hex(PRIVATE_KEY_PKCS8)));
-    rustls_rustcrypto::provider()
+    rustls_rustcrypto::default_provider()
         .key_provider
         .load_private_key(der)
         .unwrap()
@@ -238,7 +238,7 @@ fn transfer<L: SideData, R: SideData>(
 }
 
 fn handshake(server_key: Vec<u8>) -> Result<SignatureScheme, Error> {
-    let provider = Arc::new(rustls_rustcrypto::provider());
+    let provider = Arc::new(rustls_rustcrypto::default_provider());
     let certificate = CertificateDer::from(decode_hex(CERTIFICATE));
     let server = ServerConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])?

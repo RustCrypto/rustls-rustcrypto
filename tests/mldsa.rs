@@ -33,7 +33,7 @@ fn setup_signing_key(
 ) -> (KeyPair, Arc<dyn rustls::sign::SigningKey>) {
     let key = KeyPair::generate_for(alg).unwrap();
     let der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
-    let ours = rustls_rustcrypto::provider()
+    let ours = rustls_rustcrypto::default_provider()
         .key_provider
         .load_private_key(der)
         .unwrap();
@@ -57,11 +57,8 @@ fn find_verifier(
 fn ml_dsa_verifies_aws_lc_rs_signatures() {
     for (scheme, alg) in PARAMETER_SETS {
         let signed = setup_signed_message(alg);
-        let outcome = find_verifier(rustls_rustcrypto::provider(), scheme).verify_signature(
-            &signed.public_key,
-            MESSAGE,
-            &signed.signature,
-        );
+        let outcome = find_verifier(rustls_rustcrypto::default_provider(), scheme)
+            .verify_signature(&signed.public_key, MESSAGE, &signed.signature);
         assert!(outcome.is_ok(), "{scheme:?}");
     }
 }
@@ -75,7 +72,7 @@ fn ml_dsa_refuses_a_tampered_signature_or_message() {
         let mut message = MESSAGE.to_vec();
         message[0] ^= 1;
 
-        let verifier = find_verifier(rustls_rustcrypto::provider(), scheme);
+        let verifier = find_verifier(rustls_rustcrypto::default_provider(), scheme);
         let tampered_signature = verifier.verify_signature(&signed.public_key, MESSAGE, &signature);
         let tampered_message =
             verifier.verify_signature(&signed.public_key, &message, &signed.signature);
@@ -92,11 +89,8 @@ fn ml_dsa_refuses_a_signature_under_another_parameter_set() {
             .iter()
             .filter(|(scheme, _)| *scheme != signed_with)
         {
-            let outcome = find_verifier(rustls_rustcrypto::provider(), *scheme).verify_signature(
-                &signed.public_key,
-                MESSAGE,
-                &signed.signature,
-            );
+            let outcome = find_verifier(rustls_rustcrypto::default_provider(), *scheme)
+                .verify_signature(&signed.public_key, MESSAGE, &signed.signature);
             assert!(outcome.is_err(), "{signed_with:?} as {scheme:?}");
         }
     }

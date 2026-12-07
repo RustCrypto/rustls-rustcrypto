@@ -89,7 +89,7 @@ fn assert_matches_ring(ours: SupportedCipherSuite, theirs: SupportedCipherSuite)
 #[test]
 fn aes128_initial_keys_interoperate_with_ring() {
     let connection_id = [0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08];
-    let (suite, quic) = setup_suite(rustls_rustcrypto::TLS13_AES_128_GCM_SHA256);
+    let (suite, quic) = setup_suite(rustls_rustcrypto::cipher_suite::TLS13_AES_128_GCM_SHA256);
     let client = Keys::initial(Version::V1, suite, quic, &connection_id, Side::Client);
     let (suite, quic) = setup_suite(ring::cipher_suite::TLS13_AES_128_GCM_SHA256);
     let server = Keys::initial(Version::V1, suite, quic, &connection_id, Side::Server);
@@ -101,7 +101,7 @@ fn aes128_initial_keys_interoperate_with_ring() {
 #[test]
 fn aes256_keys_interoperate_with_ring() {
     assert_matches_ring(
-        rustls_rustcrypto::TLS13_AES_256_GCM_SHA384,
+        rustls_rustcrypto::cipher_suite::TLS13_AES_256_GCM_SHA384,
         ring::cipher_suite::TLS13_AES_256_GCM_SHA384,
     );
 }
@@ -109,7 +109,7 @@ fn aes256_keys_interoperate_with_ring() {
 #[test]
 fn chacha20_keys_interoperate_with_ring() {
     assert_matches_ring(
-        rustls_rustcrypto::TLS13_CHACHA20_POLY1305_SHA256,
+        rustls_rustcrypto::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
         ring::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
     );
 }
@@ -134,7 +134,7 @@ fn chacha20_short_packet_matches_rfc9001_appendix_a5() {
         0x79, 0x99, 0xc2, 0x5a, 0x5b, 0xfb,
     ];
 
-    let (_, quic) = setup_suite(rustls_rustcrypto::TLS13_CHACHA20_POLY1305_SHA256);
+    let (_, quic) = setup_suite(rustls_rustcrypto::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256);
     let packet_key = quic.packet_key(AeadKey::from(key), Iv::from(iv));
     let header_key = quic.header_protection_key(AeadKey::from(header_key));
 
@@ -160,7 +160,7 @@ fn chacha20_short_packet_matches_rfc9001_appendix_a5() {
 
 #[test]
 fn packet_key_rejects_modified_and_short_packets() {
-    let (_, quic) = setup_suite(rustls_rustcrypto::TLS13_AES_256_GCM_SHA384);
+    let (_, quic) = setup_suite(rustls_rustcrypto::cipher_suite::TLS13_AES_256_GCM_SHA384);
     let packet_key = quic.packet_key(AeadKey::from(KEY), Iv::from(IV));
 
     let mut packet = PLAIN.to_vec();

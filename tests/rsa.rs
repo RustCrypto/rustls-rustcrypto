@@ -15,7 +15,7 @@ fn setup_key(bits: usize) -> rsa::PrivateKey {
 fn verify(key: &rsa::PrivateKey) -> bool {
     let signature = SigningKey::<Sha256>::new(key.clone()).sign(MESSAGE);
     let public_key = key.to_public_key().to_pkcs1_der().unwrap();
-    let provider = rustls_rustcrypto::provider();
+    let provider = rustls_rustcrypto::default_provider();
     let (_, algorithms) = provider
         .signature_verification_algorithms
         .mapping
@@ -29,7 +29,7 @@ fn verify(key: &rsa::PrivateKey) -> bool {
 
 fn load(key: &rsa::PrivateKey) -> bool {
     let der = key.to_pkcs8_der().unwrap().as_bytes().to_vec();
-    rustls_rustcrypto::provider()
+    rustls_rustcrypto::default_provider()
         .key_provider
         .load_private_key(PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(der)))
         .is_ok()

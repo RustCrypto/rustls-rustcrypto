@@ -2,7 +2,7 @@ use rustls::crypto::ActiveKeyExchange;
 use rustls::{Error, NamedGroup, PeerMisbehaved};
 
 fn setup_x25519() -> Box<dyn ActiveKeyExchange> {
-    let provider = rustls_rustcrypto::provider();
+    let provider = rustls_rustcrypto::default_provider();
     let group = provider
         .kx_groups
         .iter()

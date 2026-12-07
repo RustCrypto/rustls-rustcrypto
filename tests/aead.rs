@@ -81,7 +81,7 @@ fn assert_tls12_interoperates(ours: SupportedCipherSuite, theirs: SupportedCiphe
 #[test]
 fn tls13_aes256_records_interoperate_with_ring() {
     assert_tls13_interoperates(
-        rustls_rustcrypto::TLS13_AES_256_GCM_SHA384,
+        rustls_rustcrypto::cipher_suite::TLS13_AES_256_GCM_SHA384,
         ring::cipher_suite::TLS13_AES_256_GCM_SHA384,
     );
 }
@@ -89,7 +89,7 @@ fn tls13_aes256_records_interoperate_with_ring() {
 #[test]
 fn tls13_chacha20_records_interoperate_with_ring() {
     assert_tls13_interoperates(
-        rustls_rustcrypto::TLS13_CHACHA20_POLY1305_SHA256,
+        rustls_rustcrypto::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
         ring::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
     );
 }
@@ -98,7 +98,7 @@ fn tls13_chacha20_records_interoperate_with_ring() {
 #[test]
 fn tls12_aes256_records_interoperate_with_ring() {
     assert_tls12_interoperates(
-        rustls_rustcrypto::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+        rustls_rustcrypto::cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
         ring::cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
     );
 }
@@ -107,14 +107,14 @@ fn tls12_aes256_records_interoperate_with_ring() {
 #[test]
 fn tls12_chacha20_records_interoperate_with_ring() {
     assert_tls12_interoperates(
-        rustls_rustcrypto::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+        rustls_rustcrypto::cipher_suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
         ring::cipher_suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
     );
 }
 
 #[test]
 fn tls13_aes128_fails_with_a_256_bit_key() {
-    let aead = setup_tls13(rustls_rustcrypto::TLS13_AES_128_GCM_SHA256);
+    let aead = setup_tls13(rustls_rustcrypto::cipher_suite::TLS13_AES_128_GCM_SHA256);
     assert_eq!(aead.key_len(), 16);
 
     let mut encrypter = aead.encrypter(AeadKey::from(KEY), Iv::from(IV));
@@ -130,7 +130,8 @@ fn tls13_aes128_fails_with_a_256_bit_key() {
 #[cfg(feature = "tls12")]
 #[test]
 fn tls12_aes128_fails_with_a_256_bit_key() {
-    let aead = setup_tls12(rustls_rustcrypto::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256);
+    let aead =
+        setup_tls12(rustls_rustcrypto::cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256);
     assert_eq!(aead.key_block_shape().enc_key_len, 16);
     let (iv, explicit) = IV.split_at(4);
 
@@ -147,7 +148,8 @@ fn tls12_aes128_fails_with_a_256_bit_key() {
 #[cfg(feature = "tls12")]
 #[test]
 fn tls12_aes_gcm_fails_with_a_wrong_length_iv() {
-    let aead = setup_tls12(rustls_rustcrypto::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384);
+    let aead =
+        setup_tls12(rustls_rustcrypto::cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384);
     let (iv, explicit) = IV.split_at(4);
 
     for (iv, explicit) in [
@@ -175,7 +177,8 @@ fn tls12_aes_gcm_fails_with_a_wrong_length_iv() {
 #[cfg(feature = "tls12")]
 #[test]
 fn tls12_chacha20_fails_with_a_wrong_length_iv() {
-    let aead = setup_tls12(rustls_rustcrypto::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256);
+    let aead =
+        setup_tls12(rustls_rustcrypto::cipher_suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256);
 
     for iv in [&IV[..11], &IV[..4], &[0; 13][..]] {
         let mut encrypter = aead.encrypter(AeadKey::from(KEY), iv, &[]);
@@ -197,7 +200,7 @@ fn tls12_chacha20_fails_with_a_wrong_length_iv() {
 #[cfg(feature = "tls12")]
 #[test]
 fn tls12_decrypters_fail_on_records_shorter_than_the_overhead() {
-    let gcm = setup_tls12(rustls_rustcrypto::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384);
+    let gcm = setup_tls12(rustls_rustcrypto::cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384);
     let mut decrypter = gcm.decrypter(AeadKey::from(KEY), &IV[..4]);
     for len in [0, 7, 23] {
         assert_eq!(
@@ -206,7 +209,8 @@ fn tls12_decrypters_fail_on_records_shorter_than_the_overhead() {
         );
     }
 
-    let chacha20 = setup_tls12(rustls_rustcrypto::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256);
+    let chacha20 =
+        setup_tls12(rustls_rustcrypto::cipher_suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256);
     let mut decrypter = chacha20.decrypter(AeadKey::from(KEY), &IV);
     for len in [0, 15] {
         assert_eq!(
@@ -221,15 +225,15 @@ fn tls13_extracted_secrets_carry_the_suite_aead() {
     let extract = |suite| setup_tls13(suite).extract_keys(AeadKey::from(KEY), Iv::from(IV));
 
     assert!(matches!(
-        extract(rustls_rustcrypto::TLS13_AES_128_GCM_SHA256),
+        extract(rustls_rustcrypto::cipher_suite::TLS13_AES_128_GCM_SHA256),
         Ok(ConnectionTrafficSecrets::Aes128Gcm { .. })
     ));
     assert!(matches!(
-        extract(rustls_rustcrypto::TLS13_AES_256_GCM_SHA384),
+        extract(rustls_rustcrypto::cipher_suite::TLS13_AES_256_GCM_SHA384),
         Ok(ConnectionTrafficSecrets::Aes256Gcm { .. })
     ));
     assert!(matches!(
-        extract(rustls_rustcrypto::TLS13_CHACHA20_POLY1305_SHA256),
+        extract(rustls_rustcrypto::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256),
         Ok(ConnectionTrafficSecrets::Chacha20Poly1305 { .. })
     ));
 }
@@ -241,14 +245,14 @@ fn tls12_extracted_secrets_carry_the_suite_aead_and_the_full_iv() {
     let extract = |suite| setup_tls12(suite).extract_keys(AeadKey::from(KEY), salt, explicit);
 
     let Ok(ConnectionTrafficSecrets::Aes128Gcm { iv, .. }) =
-        extract(rustls_rustcrypto::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256)
+        extract(rustls_rustcrypto::cipher_suite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256)
     else {
         panic!("not AES-128-GCM secrets");
     };
     assert_eq!(iv.as_ref(), IV);
 
     let Ok(ConnectionTrafficSecrets::Aes256Gcm { iv, .. }) =
-        extract(rustls_rustcrypto::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384)
+        extract(rustls_rustcrypto::cipher_suite::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384)
     else {
         panic!("not AES-256-GCM secrets");
     };

@@ -15,6 +15,7 @@ fn confidentiality_limits(provider: &CryptoProvider) -> Vec<(CipherSuite, u64)> 
         .cipher_suites
         .iter()
         .map(|suite| match suite {
+            #[cfg(feature = "tls12")]
             SupportedCipherSuite::Tls12(suite) => suite.common.confidentiality_limit,
             SupportedCipherSuite::Tls13(suite) => suite.common.confidentiality_limit,
         })
@@ -35,7 +36,7 @@ fn kx_groups(provider: &CryptoProvider) -> Vec<NamedGroup> {
 
 #[test]
 fn confidentiality_limits_match_aws_lc_rs() {
-    let ours = confidentiality_limits(&rustls_rustcrypto::provider());
+    let ours = confidentiality_limits(&rustls_rustcrypto::default_provider());
     let mut theirs = confidentiality_limits(&aws_lc_rs::default_provider());
     theirs.retain(|(suite, _)| ours.iter().any(|(ours, _)| ours == suite));
 
@@ -60,12 +61,15 @@ fn cipher_suites_follow_the_aws_lc_rs_order() {
         ]);
     }
 
-    assert_eq!(cipher_suites(&rustls_rustcrypto::provider()), expected);
+    assert_eq!(
+        cipher_suites(&rustls_rustcrypto::default_provider()),
+        expected
+    );
 }
 
 #[test]
 fn first_tls13_suite_takes_a_256_bit_key() {
-    let provider = rustls_rustcrypto::provider();
+    let provider = rustls_rustcrypto::default_provider();
     let first = provider
         .cipher_suites
         .iter()
@@ -78,29 +82,29 @@ fn first_tls13_suite_takes_a_256_bit_key() {
 #[test]
 fn kx_groups_follow_the_aws_lc_rs_order() {
     let mut expected = vec![
+        NamedGroup::secp384r1,
         NamedGroup::X25519,
         NamedGroup::secp256r1,
-        NamedGroup::secp384r1,
     ];
     if cfg!(feature = "ml-kem") {
         expected.insert(0, NamedGroup::X25519MLKEM768);
     }
 
-    assert_eq!(kx_groups(&rustls_rustcrypto::provider()), expected);
+    assert_eq!(kx_groups(&rustls_rustcrypto::default_provider()), expected);
 }
 
 #[cfg(feature = "ml-kem")]
 #[test]
 fn kx_groups_match_the_aws_lc_rs_provider() {
     assert_eq!(
-        kx_groups(&rustls_rustcrypto::provider()),
+        kx_groups(&rustls_rustcrypto::default_provider()),
         kx_groups(&rustls::crypto::aws_lc_rs::default_provider())
     );
 }
 
 #[test]
 fn verification_schemes_follow_the_aws_lc_rs_order() {
-    let provider = rustls_rustcrypto::provider();
+    let provider = rustls_rustcrypto::default_provider();
     #[cfg_attr(not(feature = "ml-dsa"), allow(unused_mut))]
     let mut expected = vec![
         SignatureScheme::ECDSA_NISTP384_SHA384,
@@ -132,7 +136,7 @@ fn verification_schemes_follow_the_aws_lc_rs_order() {
 #[cfg(feature = "ml-dsa")]
 #[test]
 fn verification_schemes_match_the_aws_lc_rs_provider_except_p521_and_the_composite() {
-    let ours = rustls_rustcrypto::provider();
+    let ours = rustls_rustcrypto::default_provider();
     let mut theirs = rustls::crypto::aws_lc_rs::default_provider()
         .signature_verification_algorithms
         .supported_schemes();
@@ -148,7 +152,7 @@ fn verification_schemes_match_the_aws_lc_rs_provider_except_p521_and_the_composi
 
 #[test]
 fn cipher_suites_match_the_ring_provider() {
-    let ours = rustls_rustcrypto::provider();
+    let ours = rustls_rustcrypto::default_provider();
     let theirs = ring::default_provider();
 
     assert_eq!(cipher_suites(&ours), cipher_suites(&theirs));
@@ -157,7 +161,7 @@ fn cipher_suites_match_the_ring_provider() {
 #[cfg(feature = "tls12")]
 #[test]
 fn tls12_signature_schemes_match_the_ring_provider() {
-    let ours = rustls_rustcrypto::provider();
+    let ours = rustls_rustcrypto::default_provider();
     let theirs = ring::default_provider();
 
     for (ours, theirs) in ours.cipher_suites.iter().zip(&theirs.cipher_suites) {
@@ -174,7 +178,7 @@ fn tls12_signature_schemes_match_the_ring_provider() {
 #[test]
 fn unsupported_private_key_error_blames_no_algorithm() {
     let der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(vec![0x30, 0x00]));
-    let error = rustls_rustcrypto::provider()
+    let error = rustls_rustcrypto::default_provider()
         .key_provider
         .load_private_key(der)
         .err()

@@ -7,7 +7,7 @@ const CLIENT_SHARE_LEN: usize = 1184 + 32;
 const SERVER_SHARE_LEN: usize = 1088 + 32;
 
 fn setup_ours() -> &'static dyn SupportedKxGroup {
-    rustls_rustcrypto::provider()
+    rustls_rustcrypto::default_provider()
         .kx_groups
         .into_iter()
         .find(|group| group.name() == NamedGroup::X25519MLKEM768)

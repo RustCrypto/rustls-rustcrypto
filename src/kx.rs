@@ -6,10 +6,19 @@ use crypto_common::Generate;
 use paste::paste;
 use rustls::crypto;
 
-#[derive(Debug)]
-pub struct X25519;
+/// Ephemeral ECDH on curve25519 (see RFC7748)
+pub static X25519: &dyn SupportedKxGroup = &X25519Group;
 
-impl crypto::SupportedKxGroup for X25519 {
+/// Ephemeral ECDH on secp256r1 (aka NIST-P256)
+pub static SECP256R1: &dyn SupportedKxGroup = &SecP256R1Group;
+
+/// Ephemeral ECDH on secp384r1 (aka NIST-P384)
+pub static SECP384R1: &dyn SupportedKxGroup = &SecP384R1Group;
+
+#[derive(Debug)]
+struct X25519Group;
+
+impl crypto::SupportedKxGroup for X25519Group {
     fn name(&self) -> rustls::NamedGroup {
         rustls::NamedGroup::X25519
     }
@@ -23,7 +32,7 @@ impl crypto::SupportedKxGroup for X25519 {
     }
 }
 
-pub struct X25519KeyExchange {
+struct X25519KeyExchange {
     priv_key: x25519_dalek::StaticSecret,
     pub_key: x25519_dalek::PublicKey,
 }
@@ -46,7 +55,7 @@ impl crypto::ActiveKeyExchange for X25519KeyExchange {
     }
 
     fn group(&self) -> rustls::NamedGroup {
-        X25519.name()
+        rustls::NamedGroup::X25519
     }
 }
 
@@ -55,8 +64,7 @@ macro_rules! impl_kx {
         paste! {
 
             #[derive(Debug)]
-            #[allow(non_camel_case_types)]
-            pub struct $name;
+            struct $name;
 
             impl crypto::SupportedKxGroup for $name {
                 fn name(&self) -> rustls::NamedGroup {
@@ -74,8 +82,7 @@ macro_rules! impl_kx {
                 }
             }
 
-            #[allow(non_camel_case_types)]
-            pub struct [<$name KeyExchange>] {
+            struct [<$name KeyExchange>] {
                 priv_key: $secret,
                 pub_key:  Box<[u8]>,
             }
@@ -107,18 +114,5 @@ macro_rules! impl_kx {
     };
 }
 
-impl_kx! {SecP256R1, rustls::NamedGroup::secp256r1, p256::ecdh::EphemeralSecret, p256::PublicKey}
-impl_kx! {SecP384R1, rustls::NamedGroup::secp384r1, p384::ecdh::EphemeralSecret, p384::PublicKey}
-
-// rustls sends the X25519 part of the hybrid as a second share only while the hybrid is first
-// and X25519 is in the list. A server without the hybrid then answers without a retry.
-pub const ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
-    #[cfg(feature = "ml-kem")]
-    &hybrid::X25519MlKem768,
-    &X25519,
-    &SecP256R1,
-    &SecP384R1,
-];
-
-#[cfg(feature = "ml-kem")]
-mod hybrid;
+impl_kx! {SecP256R1Group, rustls::NamedGroup::secp256r1, p256::ecdh::EphemeralSecret, p256::PublicKey}
+impl_kx! {SecP384R1Group, rustls::NamedGroup::secp384r1, p384::ecdh::EphemeralSecret, p384::PublicKey}

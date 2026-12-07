@@ -26,7 +26,7 @@ const RECORD_LEN: usize = 16_384;
 #[allow(deprecated)]
 fn providers() -> [(&'static str, CryptoProvider); 4] {
     [
-        ("rustcrypto", rustls_rustcrypto::provider()),
+        ("rustcrypto", rustls_rustcrypto::default_provider()),
         (
             "aws-lc-rs",
             CryptoProvider {
@@ -240,7 +240,7 @@ fn handshakes(c: &mut Criterion) {
         Identity::generate("rsa2048", &rcgen::PKCS_RSA_SHA256),
         Identity::generate("mldsa65", &rcgen::PKCS_ML_DSA_65),
     ];
-    let ours = rustls_rustcrypto::provider();
+    let ours = rustls_rustcrypto::default_provider();
     let suite = tls13_suites(&ours)[0];
     let mut tls = vec![0u8; 262_144];
 
@@ -284,7 +284,7 @@ fn handshakes(c: &mut Criterion) {
 // read, decryption and copy.
 fn bulk(c: &mut Criterion) {
     let identity = Identity::generate("ecdsa-p256", &rcgen::PKCS_ECDSA_P256_SHA256);
-    let ours = rustls_rustcrypto::provider();
+    let ours = rustls_rustcrypto::default_provider();
     let kx = NamedGroup::X25519;
     let record = [0x5a_u8; RECORD_LEN];
     let mut tls = vec![0u8; 262_144];
