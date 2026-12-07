@@ -190,7 +190,6 @@ pub static ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
     kx_group::MLKEM1024,
 ];
 
-mod aead;
 #[cfg(feature = "ml-dsa")]
 pub mod composite;
 mod hash;

@@ -35,7 +35,6 @@ ml-kem = { version = "0.3", default-features = false, features = ["hazmat"], opt
 p256 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
 p384 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
 p521 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"] }
-paste = { version = "1", default-features = false }
 pkcs8 = { version = "0.11", default-features = false }
 pki-types = { package = "rustls-pki-types", version = "1", default-features = false }
 rsa = { version = "0.10", default-features = false, features = ["encoding", "pkcs1v15"] }
