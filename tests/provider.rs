@@ -100,6 +100,7 @@ fn kx_groups_match_the_aws_lc_rs_provider() {
 #[test]
 fn verification_schemes_follow_the_aws_lc_rs_order() {
     let provider = rustls_rustcrypto::provider();
+    #[cfg_attr(not(feature = "ml-dsa"), allow(unused_mut))]
     let mut expected = vec![
         SignatureScheme::ECDSA_NISTP384_SHA384,
         SignatureScheme::ECDSA_NISTP256_SHA256,
@@ -111,13 +112,13 @@ fn verification_schemes_follow_the_aws_lc_rs_order() {
         SignatureScheme::RSA_PKCS1_SHA384,
         SignatureScheme::RSA_PKCS1_SHA256,
     ];
-    if cfg!(feature = "ml-dsa") {
-        expected.extend([
-            SignatureScheme::ML_DSA_44,
-            SignatureScheme::ML_DSA_65,
-            SignatureScheme::ML_DSA_87,
-        ]);
-    }
+    #[cfg(feature = "ml-dsa")]
+    expected.extend([
+        SignatureScheme::ML_DSA_44,
+        SignatureScheme::ML_DSA_65,
+        SignatureScheme::ML_DSA_87,
+        rustls_rustcrypto::composite::MLDSA65_ED25519_SHA512,
+    ]);
 
     assert_eq!(
         provider
@@ -129,12 +130,14 @@ fn verification_schemes_follow_the_aws_lc_rs_order() {
 
 #[cfg(feature = "ml-dsa")]
 #[test]
-fn verification_schemes_match_the_aws_lc_rs_provider_except_p521() {
+fn verification_schemes_match_the_aws_lc_rs_provider_except_p521_and_the_composite() {
     let ours = rustls_rustcrypto::provider();
     let mut theirs = rustls::crypto::aws_lc_rs::default_provider()
         .signature_verification_algorithms
         .supported_schemes();
     theirs.retain(|scheme| *scheme != SignatureScheme::ECDSA_NISTP521_SHA512);
+    #[cfg(feature = "ml-dsa")]
+    theirs.push(rustls_rustcrypto::composite::MLDSA65_ED25519_SHA512);
 
     assert_eq!(
         ours.signature_verification_algorithms.supported_schemes(),

@@ -277,6 +277,8 @@ static ALL_CIPHER_SUITES: &[SupportedCipherSuite] = misc::const_concat_slices!(
 );
 
 mod aead;
+#[cfg(feature = "ml-dsa")]
+pub mod composite;
 mod hash;
 mod hmac;
 mod kx;

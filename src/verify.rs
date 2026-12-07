@@ -1,6 +1,8 @@
 use rustls::SignatureScheme;
 use rustls::crypto::WebPkiSupportedAlgorithms;
 
+#[cfg(feature = "ml-dsa")]
+use self::composite::MLDSA65_ED25519_SHA512;
 use self::ecdsa::{ECDSA_P256_SHA256, ECDSA_P256_SHA384, ECDSA_P384_SHA256, ECDSA_P384_SHA384};
 use self::eddsa::ED25519;
 #[cfg(feature = "ml-dsa")]
@@ -29,6 +31,8 @@ pub static ALGORITHMS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgorithms {
         ML_DSA_65,
         #[cfg(feature = "ml-dsa")]
         ML_DSA_87,
+        #[cfg(feature = "ml-dsa")]
+        MLDSA65_ED25519_SHA512,
     ],
     mapping: &[
         (
@@ -52,9 +56,16 @@ pub static ALGORITHMS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgorithms {
         (SignatureScheme::ML_DSA_65, &[ML_DSA_65]),
         #[cfg(feature = "ml-dsa")]
         (SignatureScheme::ML_DSA_87, &[ML_DSA_87]),
+        #[cfg(feature = "ml-dsa")]
+        (
+            crate::composite::MLDSA65_ED25519_SHA512,
+            &[MLDSA65_ED25519_SHA512],
+        ),
     ],
 };
 
+#[cfg(feature = "ml-dsa")]
+pub mod composite;
 pub mod ecdsa;
 pub mod eddsa;
 #[cfg(feature = "ml-dsa")]
