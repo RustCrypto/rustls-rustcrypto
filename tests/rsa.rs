@@ -48,3 +48,22 @@ fn rsa_key_loading_refuses_a_modulus_below_2048_bits() {
     assert!(!load(&setup_key(2040)));
     assert!(!load(&setup_key(1024)));
 }
+
+#[test]
+fn rsa_3072_algorithm_refuses_a_2048_bit_modulus() {
+    use rsa::signature::{SignatureEncoding, Signer};
+    use rustls_rustcrypto::webpki_algs::{RSA_PKCS1_2048_8192_SHA384, RSA_PKCS1_3072_8192_SHA384};
+
+    let verify = |bits, algorithm: &dyn rustls::pki_types::SignatureVerificationAlgorithm| {
+        let key = setup_key(bits);
+        let signature = SigningKey::<sha2::Sha384>::new(key.clone()).sign(MESSAGE);
+        let public_key = key.to_public_key().to_pkcs1_der().unwrap();
+        algorithm
+            .verify_signature(public_key.as_bytes(), MESSAGE, &signature.to_bytes())
+            .is_ok()
+    };
+
+    assert!(verify(2048, RSA_PKCS1_2048_8192_SHA384));
+    assert!(!verify(2048, RSA_PKCS1_3072_8192_SHA384));
+    assert!(verify(3072, RSA_PKCS1_3072_8192_SHA384));
+}

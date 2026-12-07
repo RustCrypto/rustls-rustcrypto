@@ -45,7 +45,7 @@ impl RsaSigningKey {
         };
 
         let pkey = pkey.map_err(rustls::Error::General)?;
-        if pkey.n().bit_width() < crate::verify::rsa::MIN_MODULUS_BITS {
+        if pkey.n().bit_width() < crate::webpki_algs::signature::RSA_MIN_MODULUS_BITS {
             return Err(rustls::Error::General(
                 "RSA keys below 2048 bits are not supported".into(),
             ));

@@ -49,8 +49,6 @@ use rustls::sign::SigningKey;
 use rustls::{Error, SignatureScheme, SupportedCipherSuite};
 use zeroize::Zeroizing;
 
-use self::verify as webpki_algs;
-
 /// A `CryptoProvider` backed by the RustCrypto crates.
 pub fn default_provider() -> CryptoProvider {
     CryptoProvider {
@@ -295,7 +293,8 @@ pub(crate) mod ticketer;
 #[cfg(feature = "tls12")]
 pub(crate) mod tls12;
 pub(crate) mod tls13;
-mod verify;
+/// The signature verification algorithms rustls-webpki has for aws-lc-rs.
+pub mod webpki_algs;
 
 #[cfg(feature = "std")]
 pub use ticketer::Ticketer;
