@@ -1,10 +1,10 @@
 #[cfg(feature = "alloc")]
-use alloc::{boxed::Box, format, string::ToString, sync::Arc};
+use alloc::{boxed::Box, format, sync::Arc};
 use core::marker::PhantomData;
 
 use pkcs8::DecodePrivateKey;
-use pki_types::PrivateKeyDer;
-use rustls::sign::{Signer, SigningKey};
+use pki_types::{PrivatePkcs8KeyDer, SubjectPublicKeyInfoDer, alg_id};
+use rustls::sign::{Signer, SigningKey, public_key_to_spki};
 use rustls::{SignatureAlgorithm, SignatureScheme};
 
 #[derive(Debug)]
@@ -13,24 +13,17 @@ pub struct Ed25519SigningKey {
     scheme: SignatureScheme,
 }
 
-impl TryFrom<&PrivateKeyDer<'_>> for Ed25519SigningKey {
-    type Error = rustls::Error;
-
-    fn try_from(value: &PrivateKeyDer<'_>) -> Result<Self, Self::Error> {
-        let pkey = match value {
-            PrivateKeyDer::Pkcs8(der) => {
-                ed25519_dalek::SigningKey::from_pkcs8_der(der.secret_pkcs8_der())
-                    .map_err(|e| format!("failed to decrypt private key: {e}"))
-            }
-            PrivateKeyDer::Pkcs1(_) => Err("ED25519 does not support PKCS#1 key".to_string()),
-            PrivateKeyDer::Sec1(_) => Err("ED25519 does not support SEC1 key".to_string()),
-            _ => Err("not supported".into()),
-        };
-        pkey.map(|kp| Self {
-            key: Arc::new(kp),
+impl Ed25519SigningKey {
+    /// Makes a new `Ed25519SigningKey` from a DER encoding in PKCS#8 format.
+    pub(crate) fn new(der: &PrivatePkcs8KeyDer<'_>) -> Result<Self, rustls::Error> {
+        let key =
+            ed25519_dalek::SigningKey::from_pkcs8_der(der.secret_pkcs8_der()).map_err(|e| {
+                rustls::Error::General(format!("failed to parse Ed25519 private key: {e}"))
+            })?;
+        Ok(Self {
+            key: Arc::new(key),
             scheme: SignatureScheme::ED25519,
         })
-        .map_err(rustls::Error::General)
     }
 }
 
@@ -45,6 +38,11 @@ impl SigningKey for Ed25519SigningKey {
         } else {
             None
         }
+    }
+
+    fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
+        let key = self.key.verifying_key();
+        Some(public_key_to_spki(&alg_id::ED25519, key.as_bytes()))
     }
 
     fn algorithm(&self) -> SignatureAlgorithm {

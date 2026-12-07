@@ -5,12 +5,12 @@ use core::marker::PhantomData;
 use der::Decode;
 use paste::paste;
 use pkcs8::DecodePrivateKey;
-use pki_types::PrivateKeyDer;
-use rustls::sign::SigningKey;
+use pki_types::{PrivateKeyDer, SubjectPublicKeyInfoDer, alg_id};
+use rustls::sign::{SigningKey, public_key_to_spki};
 use rustls::{SignatureAlgorithm, SignatureScheme};
 
 macro_rules! impl_ecdsa {
-    ($name: ident, $scheme: expr, $signing_key: ty, $signature: ty) => {
+    ($name: ident, $scheme: expr, $alg_id: expr, $signing_key: ty, $signature: ty) => {
         paste! {
             #[derive(Debug)]
             pub struct [<EcdsaSigningKey $name>] {
@@ -59,6 +59,11 @@ macro_rules! impl_ecdsa {
                     }
                 }
 
+                fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
+                    let point = self.key.verifying_key().to_sec1_point(false);
+                    Some(public_key_to_spki(&$alg_id, point.as_bytes()))
+                }
+
                 fn algorithm(&self) -> SignatureAlgorithm {
                     SignatureAlgorithm::ECDSA
                 }
@@ -67,5 +72,6 @@ macro_rules! impl_ecdsa {
     };
 }
 
-impl_ecdsa! {P256, SignatureScheme::ECDSA_NISTP256_SHA256, p256::ecdsa::SigningKey, p256::ecdsa::DerSignature}
-impl_ecdsa! {P384, SignatureScheme::ECDSA_NISTP384_SHA384, p384::ecdsa::SigningKey, p384::ecdsa::DerSignature}
+impl_ecdsa! {P256, SignatureScheme::ECDSA_NISTP256_SHA256, alg_id::ECDSA_P256, p256::ecdsa::SigningKey, p256::ecdsa::DerSignature}
+impl_ecdsa! {P384, SignatureScheme::ECDSA_NISTP384_SHA384, alg_id::ECDSA_P384, p384::ecdsa::SigningKey, p384::ecdsa::DerSignature}
+impl_ecdsa! {P521, SignatureScheme::ECDSA_NISTP521_SHA512, alg_id::ECDSA_P521, p521::ecdsa::SigningKey, p521::ecdsa::DerSignature}

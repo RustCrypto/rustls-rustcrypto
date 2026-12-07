@@ -5,12 +5,12 @@ use core::marker::PhantomData;
 
 use ml_dsa::{ExpandedSigningKey, MlDsa44, MlDsa65, MlDsa87, MlDsaParams, Signature};
 use pkcs8::DecodePrivateKey;
-use pki_types::PrivateKeyDer;
-use rustls::sign::{Signer, SigningKey};
+use pki_types::{PrivateKeyDer, SubjectPublicKeyInfoDer, alg_id};
+use rustls::sign::{Signer, SigningKey, public_key_to_spki};
 use rustls::{Error, SignatureAlgorithm, SignatureScheme};
 
 #[derive(Debug)]
-pub struct MlDsaSigningKey<P: MlDsaParams> {
+pub(crate) struct MlDsaSigningKey<P: MlDsaParams> {
     key: Arc<ExpandedSigningKey<P>>,
     scheme: SignatureScheme,
 }
@@ -48,12 +48,22 @@ where
         })
     }
 
+    fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
+        let id = match self.scheme {
+            SignatureScheme::ML_DSA_44 => alg_id::ML_DSA_44,
+            SignatureScheme::ML_DSA_65 => alg_id::ML_DSA_65,
+            SignatureScheme::ML_DSA_87 => alg_id::ML_DSA_87,
+            _ => return None,
+        };
+        Some(public_key_to_spki(&id, self.key.verifying_key().encode()))
+    }
+
     fn algorithm(&self) -> SignatureAlgorithm {
         SignatureAlgorithm::Unknown(0)
     }
 }
 
-pub fn any_mldsa_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>, Error> {
+pub(crate) fn any_mldsa_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>, Error> {
     MlDsaSigningKey::<MlDsa44>::from_pkcs8(der, SignatureScheme::ML_DSA_44)
         .map(|key| Arc::new(key) as _)
         .or_else(|_| {

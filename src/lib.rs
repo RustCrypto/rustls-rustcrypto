@@ -47,6 +47,7 @@ use rustls::crypto::{
 };
 use rustls::sign::SigningKey;
 use rustls::{Error, SignatureScheme, SupportedCipherSuite};
+use zeroize::Zeroizing;
 
 use self::verify as webpki_algs;
 
@@ -83,7 +84,7 @@ impl KeyProvider for RustCrypto {
         &self,
         key_der: PrivateKeyDer<'static>,
     ) -> Result<Arc<dyn SigningKey>, Error> {
-        sign::any_supported_type(&key_der)
+        sign::any_supported_type(&Zeroizing::new(key_der))
     }
 }
 

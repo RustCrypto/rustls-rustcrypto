@@ -2,11 +2,11 @@
 use alloc::{boxed::Box, format, string::ToString, sync::Arc};
 
 use pkcs8::DecodePrivateKey;
-use pki_types::PrivateKeyDer;
+use pki_types::{PrivateKeyDer, SubjectPublicKeyInfoDer, alg_id};
 use rsa::PrivateKey;
-use rsa::pkcs1::DecodeRsaPrivateKey;
+use rsa::pkcs1::{DecodeRsaPrivateKey, EncodeRsaPublicKey};
 use rsa::traits::PublicKeyParts;
-use rustls::sign::{Signer, SigningKey};
+use rustls::sign::{Signer, SigningKey, public_key_to_spki};
 use rustls::{SignatureAlgorithm, SignatureScheme};
 use sha2::{Sha256, Sha384, Sha512};
 
@@ -19,13 +19,22 @@ const ALL_RSA_SCHEMES: &[SignatureScheme] = &[
     SignatureScheme::RSA_PKCS1_SHA256,
 ];
 
+/// A `SigningKey` for RSA-PKCS1 or RSA-PSS.
+///
+/// This is used by the test suite, so it must be `pub`, but it isn't part of
+/// the public, stable, API.
+#[doc(hidden)]
 #[derive(Debug)]
 pub struct RsaSigningKey(PrivateKey);
 
-impl TryFrom<&PrivateKeyDer<'_>> for RsaSigningKey {
-    type Error = rustls::Error;
-
-    fn try_from(value: &PrivateKeyDer<'_>) -> Result<Self, Self::Error> {
+impl RsaSigningKey {
+    /// Make a new `RsaSigningKey` from a DER encoding, in either
+    /// PKCS#1 or PKCS#8 format.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the key couldn't be decoded or is below 2048 bits.
+    pub fn new(value: &PrivateKeyDer<'_>) -> Result<Self, rustls::Error> {
         let pkey = match value {
             PrivateKeyDer::Pkcs8(der) => PrivateKey::from_pkcs8_der(der.secret_pkcs8_der())
                 .map_err(|e| format!("failed to decrypt private key: {e}")),
@@ -77,6 +86,11 @@ impl SigningKey for RsaSigningKey {
                     _ => None,
                 }
             })
+    }
+
+    fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
+        let key = self.0.to_public_key().to_pkcs1_der().ok()?;
+        Some(public_key_to_spki(&alg_id::RSA_ENCRYPTION, key.as_bytes()))
     }
 
     fn algorithm(&self) -> SignatureAlgorithm {
