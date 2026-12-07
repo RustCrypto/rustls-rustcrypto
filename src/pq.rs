@@ -4,6 +4,7 @@ use rustls::crypto::SupportedKxGroup;
 use rustls::{Error, NamedGroup, PeerMisbehaved};
 
 use crate::kx;
+use crate::pq::mlkem::MlKem;
 
 mod hybrid;
 mod mlkem;
@@ -41,12 +42,18 @@ pub static SECP256R1MLKEM768: &dyn SupportedKxGroup = &hybrid::Hybrid {
 /// This is the [MLKEM] key encapsulation mechanism in NIST with security category 3.
 ///
 /// [MLKEM]: https://datatracker.ietf.org/doc/draft-ietf-tls-mlkem
-pub static MLKEM768: &dyn SupportedKxGroup = &mlkem::MlKem768Group;
+pub static MLKEM768: &dyn SupportedKxGroup = &MlKem {
+    alg: mlkem::Algorithm::MlKem768,
+    group: NamedGroup::MLKEM768,
+};
 
 /// This is the [MLKEM] key encapsulation mechanism in NIST with security category 5.
 ///
 /// [MLKEM]: https://datatracker.ietf.org/doc/draft-ietf-tls-mlkem
-pub static MLKEM1024: &dyn SupportedKxGroup = &mlkem::MlKem1024Group;
+pub static MLKEM1024: &dyn SupportedKxGroup = &MlKem {
+    alg: mlkem::Algorithm::MlKem1024,
+    group: NamedGroup::MLKEM1024,
+};
 
 const INVALID_KEY_SHARE: Error = Error::PeerMisbehaved(PeerMisbehaved::InvalidKeyShare);
 
