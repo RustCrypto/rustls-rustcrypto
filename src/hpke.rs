@@ -452,7 +452,7 @@ pub struct HpkeRustCrypto<const KEY_SIZE: usize, const KDF_SIZE: usize> {
 impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeRustCrypto<KEY_SIZE, KDF_SIZE> {
     /// See [RFC 9180 §5.1 "Creating the Encryption Context"][0].
     ///
-    /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-5.1
+    /// [0]: https://www.rfc-editor.org/info/rfc9180#section-5.1
     fn key_schedule(
         &self,
         shared_secret: KemSharedSecret<KDF_SIZE>,
@@ -595,7 +595,7 @@ struct Sealer<const KEY_SIZE: usize, const KDF_SIZE: usize> {
 impl<const KEY_SIZE: usize, const KDF_SIZE: usize> Sealer<KEY_SIZE, KDF_SIZE> {
     /// See [RFC 9180 §5.1.1 "Encryption to a Public Key"][0].
     ///
-    /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-5.1.1
+    /// [0]: https://www.rfc-editor.org/info/rfc9180#section-5.1.1
     fn new(
         suite: &HpkeRustCrypto<KEY_SIZE, KDF_SIZE>,
         info: &[u8],
@@ -652,7 +652,7 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeSealer for Sealer<KEY_SIZ
 
 impl<const KEY_SIZE: usize, const KDF_SIZE: usize> Debug for Sealer<KEY_SIZE, KDF_SIZE> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Sealer").finish()
+        f.debug_struct("Sealer").finish_non_exhaustive()
     }
 }
 
@@ -664,7 +664,7 @@ struct Opener<const KEY_SIZE: usize, const KDF_SIZE: usize> {
 impl<const KEY_SIZE: usize, const KDF_SIZE: usize> Opener<KEY_SIZE, KDF_SIZE> {
     /// See [RFC 9180 §5.1.1 "Encryption to a Public Key"][0].
     ///
-    /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-5.1.1
+    /// [0]: https://www.rfc-editor.org/info/rfc9180#section-5.1.1
     fn new(
         suite: &HpkeRustCrypto<KEY_SIZE, KDF_SIZE>,
         enc: &EncapsulatedSecret,
@@ -707,7 +707,7 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeOpener for Opener<KEY_SIZ
 
 impl<const KEY_SIZE: usize, const KDF_SIZE: usize> Debug for Opener<KEY_SIZE, KDF_SIZE> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Opener").finish()
+        f.debug_struct("Opener").finish_non_exhaustive()
     }
 }
 
@@ -715,7 +715,7 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> Debug for Opener<KEY_SIZE, KD
 ///
 /// See [RFC 9180 §4.1 "DH-Based KEM (DHKEM)"][0].
 ///
-/// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-4.1
+/// [0]: https://www.rfc-editor.org/info/rfc9180#section-4.1
 struct DhKem<const KDF_SIZE: usize> {
     id: HpkeKem,
     agreement_algorithm: &'static agreement::Algorithm,
@@ -727,7 +727,7 @@ struct DhKem<const KDF_SIZE: usize> {
 impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
     /// See [RFC 9180 §4.1 "DH-Based KEM (DHKEM)"][0].
     ///
-    /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-4.1
+    /// [0]: https://www.rfc-editor.org/info/rfc9180#section-4.1
     fn encap(
         &self,
         recipient: &HpkePublicKey,
@@ -770,6 +770,15 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
         //   shared_secret = ExtractAndExpand(dh, kem_context)
         //   return shared_secret, enc
 
+        // RFC 7748 decoders mask the high bit of an X25519 public key and reduce its
+        // u-coordinate mod p, so a key has several encodings. The encoding we are given is
+        // hashed into the KEM context as-is below, whereas the recipient uses the canonical
+        // encoding of its own key, so a message sealed to a non-canonical encoding can never
+        // be opened. Reject such encodings rather than produce undecryptable output.
+        if self.id == HpkeKem::DHKEM_X25519_HKDF_SHA256 && x25519_is_non_canonical(&recipient.0) {
+            return Err(Error::General("non-canonical X25519 public key".into()));
+        }
+
         let enc = sk_e.compute_public_key();
         let pk_r = &recipient.0;
         let kem_context = [enc.as_ref(), pk_r].concat();
@@ -787,7 +796,7 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
 
     /// See [RFC 9180 §4.1 "DH-Based KEM (DHKEM)"][0].
     ///
-    /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-4.1
+    /// [0]: https://www.rfc-editor.org/info/rfc9180#section-4.1
     fn decap(
         &self,
         enc: &EncapsulatedSecret,
@@ -822,7 +831,7 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
 
     /// See [RFC 9180 §4.1 "DH-Based KEM (DHKEM)"][0].
     ///
-    /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-4.1
+    /// [0]: https://www.rfc-editor.org/info/rfc9180#section-4.1
     fn extract_and_expand(&self, dh: &[u8], kem_context: &[u8]) -> [u8; KDF_SIZE] {
         // def ExtractAndExpand(dh, kem_context):
         //   eae_prk = LabeledExtract("", "eae_prk", dh)
@@ -868,7 +877,7 @@ static DH_KEM_X25519_HKDF_SHA256: &DhKem<SHA256_OUTPUT_LEN> = &DhKem {
     hkdf: RING_HKDF_HMAC_SHA256,
 };
 
-/// Generate a NIST P-256, P-384 or P-512 key pair expressed as a raw big-endian fixed-length
+/// Generate a NIST P-256, P-384 or P-521 key pair expressed as a raw big-endian fixed-length
 /// integer.
 ///
 /// We must disambiguate the [`AsBigEndian`] trait in-use and this function uses
@@ -913,28 +922,42 @@ fn generate_key_pair(
 }
 
 /// KeySchedule holds the derived AEAD key, base nonce, and seq number
+/// Whether `encoding` is a well-formed but non-canonical X25519 public key.
+///
+/// A 32 byte encoding is non-canonical when its little-endian value is at least
+/// p = 2^255 - 19, which includes any with the high bit set. Encodings of other lengths are
+/// left to the agreement to reject.
+fn x25519_is_non_canonical(encoding: &[u8]) -> bool {
+    // p = 2^255 - 19 in little-endian.
+    const P: [u8; 32] = {
+        let mut p = [0xff; 32];
+        p[0] = 0xed;
+        p[31] = 0x7f;
+        p
+    };
+
+    encoding.len() == P.len() && encoding.iter().rev().ge(P.iter().rev())
+}
+
 /// common to both a [Sealer] and [Opener].
 struct KeySchedule<const KEY_SIZE: usize> {
     aead: &'static aead::Algorithm,
     key: AeadKey<KEY_SIZE>,
     base_nonce: [u8; NONCE_LEN],
-    seq_num: u32,
+    seq_num: u128,
 }
 
 impl<const KEY_SIZE: usize> KeySchedule<KEY_SIZE> {
     /// See [RFC 9180 §5.2 "Encryption and Decryption"][0].
     ///
-    /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-5.2
+    /// [0]: https://www.rfc-editor.org/info/rfc9180#section-5.2
     fn compute_nonce(&self) -> [u8; NONCE_LEN] {
         // def Context<ROLE>.ComputeNonce(seq):
         //   seq_bytes = I2OSP(seq, Nn)
         //   return xor(self.base_nonce, seq_bytes)
 
-        // Each new N-byte nonce is conceptually two parts:
-        //   * N-4 bytes of the base nonce (0s in `nonce` to XOR in as-is).
-        //   * 4 bytes derived from the sequence number XOR the base nonce.
-        let mut nonce = [0; NONCE_LEN];
         let seq_bytes = self.seq_num.to_be_bytes();
+        let mut nonce = [0; NONCE_LEN];
         for (n, &s) in nonce.iter_mut().rev().zip(seq_bytes.iter().rev()) {
             *n = s;
         }
@@ -948,25 +971,29 @@ impl<const KEY_SIZE: usize> KeySchedule<KEY_SIZE> {
 
     /// See [RFC 9180 §5.2 "Encryption and Decryption"][0].
     ///
-    /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-5.2
+    /// [0]: https://www.rfc-editor.org/info/rfc9180#section-5.2
     fn increment_seq_num(&mut self) -> Result<(), ()> {
         // def Context<ROLE>.IncrementSeq():
         //   if self.seq >= (1 << (8*Nn)) - 1:
         //     raise MessageLimitReachedError
         //   self.seq += 1
 
-        // The sequence number is a `u32`, far below the limit above, so the width of the
-        // counter is what bounds the number of messages. The reference compares the counter
-        // with the 96-bit limit, which it never reaches, and then adds one unchecked: after
-        // 2^32 - 1 messages that wraps to zero and reuses a nonce.
-        self.seq_num = self.seq_num.checked_add(1).ok_or(())?;
+        // Determine the maximum sequence number using the AEAD nonce's length in bits.
+        let max_seq_num = (1u128 << (NONCE_LEN * 8)) - 1;
+
+        // Ensure the counter portion of the nonce does not wrap when truncated to 96-bits.
+        if self.seq_num >= max_seq_num {
+            return Err(());
+        }
+
+        self.seq_num += 1;
         Ok(())
     }
 }
 
 /// See [RFC 9180 §4 "Cryptographic Dependencies"][0].
 ///
-/// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-4
+/// [0]: https://www.rfc-editor.org/info/rfc9180#section-4
 fn labeled_extract_for_expand(
     hkdf: &'static HkdfUsingHmac<'static>,
     suite_id: LabeledSuiteId,
@@ -984,7 +1011,7 @@ fn labeled_extract_for_expand(
 
 /// See [RFC 9180 §4 "Cryptographic Dependencies"][0].
 ///
-/// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-4
+/// [0]: https://www.rfc-editor.org/info/rfc9180#section-4
 fn labeled_extract_for_prk(
     hkdf: &'static HkdfUsingHmac<'static>,
     suite_id: LabeledSuiteId,
@@ -1008,7 +1035,7 @@ fn labeled_extract_for_prk(
 
 /// See [RFC 9180 §4 "Cryptographic Dependencies"][0].
 ///
-/// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-4
+/// [0]: https://www.rfc-editor.org/info/rfc9180#section-4
 fn labeled_expand<const L: usize>(
     suite_id: LabeledSuiteId,
     expander: Box<dyn HkdfExpander>,
@@ -1072,7 +1099,7 @@ impl LabeledSuiteId {
     /// we use a "HPKE" prefix and encode the entire ciphersuite. In the KEM context we use a
     /// "KEM" prefix and only encode the KEM ID.
     ///
-    /// See the bottom of [RFC 9180 §4](https://www.rfc-editor.org/rfc/rfc9180.html#section-4)
+    /// See the bottom of [RFC 9180 §4](https://www.rfc-editor.org/info/rfc9180#section-4)
     /// for more information.
     fn encoded(&self) -> Vec<u8> {
         match self {
@@ -1092,6 +1119,7 @@ impl LabeledSuiteId {
 struct AeadKey<const KEY_LEN: usize>([u8; KEY_LEN]);
 
 impl<const KEY_LEN: usize> Drop for AeadKey<KEY_LEN> {
+    #[inline(never)]
     fn drop(&mut self) {
         self.0.zeroize()
     }
@@ -1101,6 +1129,7 @@ impl<const KEY_LEN: usize> Drop for AeadKey<KEY_LEN> {
 struct KemSharedSecret<const KDF_LEN: usize>([u8; KDF_LEN]);
 
 impl<const KDF_LEN: usize> Drop for KemSharedSecret<KDF_LEN> {
+    #[inline(never)]
     fn drop(&mut self) {
         self.0.zeroize();
     }
@@ -1206,25 +1235,6 @@ mod tests {
     }
 
     #[test]
-    fn sequence_number_stops_at_its_limit_without_reusing_a_nonce() {
-        let mut key_schedule = KeySchedule::<AES_128_KEY_LEN> {
-            aead: &aead::AES_128_GCM,
-            key: AeadKey([0; AES_128_KEY_LEN]),
-            base_nonce: [0; NONCE_LEN],
-            seq_num: u32::MAX - 1,
-        };
-        let first = key_schedule.compute_nonce();
-
-        key_schedule.increment_seq_num().unwrap();
-        let last = key_schedule.compute_nonce();
-        assert_ne!(first, last);
-
-        assert_eq!(key_schedule.increment_seq_num(), Err(()));
-        assert_eq!(key_schedule.seq_num, u32::MAX);
-        assert_eq!(key_schedule.compute_nonce(), last);
-    }
-
-    #[test]
     fn failed_open_does_not_consume_sequence() {
         for suite in ALL_SUPPORTED_SUITES {
             let (pk, sk) = suite.generate_key_pair().unwrap();
@@ -1236,6 +1246,116 @@ mod tests {
             assert!(opener.open(b"wrong aad", &ct0).is_err());
             assert_eq!(opener.open(b"aad", &ct0).unwrap(), b"message 0");
             assert_eq!(opener.open(b"aad", &ct1).unwrap(), b"message 1");
+        }
+    }
+
+    #[test]
+    fn seq_num_does_not_wrap() {
+        let max_seq_num = (1u128 << (NONCE_LEN * 8)) - 1;
+        let mut ks = KeySchedule::<AES_128_KEY_LEN> {
+            aead: &aead::AES_128_GCM,
+            key: AeadKey([0u8; AES_128_KEY_LEN]),
+            base_nonce: [0u8; NONCE_LEN],
+            seq_num: max_seq_num,
+        };
+        assert!(ks.increment_seq_num().is_err());
+        assert_eq!(ks.seq_num, max_seq_num);
+    }
+
+    #[test]
+    fn seal_at_the_sequence_limit_fails_without_advancing() {
+        let max_seq_num = (1u128 << (NONCE_LEN * 8)) - 1;
+        let mut sealer = Sealer::<AES_128_KEY_LEN, 32> {
+            key_schedule: KeySchedule {
+                aead: &aead::AES_128_GCM,
+                key: AeadKey([0u8; AES_128_KEY_LEN]),
+                base_nonce: [0u8; NONCE_LEN],
+                seq_num: max_seq_num,
+            },
+        };
+        assert!(sealer.seal(b"aad", b"message").is_err());
+        assert_eq!(sealer.key_schedule.seq_num, max_seq_num);
+    }
+
+    // Ensure open propagates the sequence-limit error even after successful authentication.
+    #[test]
+    fn open_at_the_sequence_limit_fails_without_advancing() {
+        let max_seq_num = (1u128 << (NONCE_LEN * 8)) - 1;
+        let mut opener = Opener::<AES_128_KEY_LEN, 32> {
+            key_schedule: KeySchedule {
+                aead: &aead::AES_128_GCM,
+                key: AeadKey([0u8; AES_128_KEY_LEN]),
+                base_nonce: [0u8; NONCE_LEN],
+                seq_num: max_seq_num,
+            },
+        };
+
+        // Seal directly: the HPKE sealer refuses to produce a ciphertext at this
+        // sequence. With an all-zero base nonce, the nonce equals the sequence number
+        // encoded as 12 bytes. At the maximum sequence, every byte is 0xff.
+        let key = aead::LessSafeKey::new(&aead::AES_128_GCM, &[0u8; AES_128_KEY_LEN]).unwrap();
+        let mut ciphertext = b"message".to_vec();
+        key.seal_in_place_append_tag([0xff; NONCE_LEN], b"aad", &mut ciphertext)
+            .unwrap();
+
+        assert!(opener.open(b"aad", &ciphertext).is_err());
+        assert_eq!(opener.key_schedule.seq_num, max_seq_num);
+    }
+
+    #[test]
+    fn x25519_non_canonical_encodings() {
+        // p - 1 is the largest canonical u-coordinate.
+        let mut p_minus_one = [0xff; 32];
+        p_minus_one[0] = 0xec;
+        p_minus_one[31] = 0x7f;
+        assert!(!x25519_is_non_canonical(&p_minus_one));
+
+        // p, 2^255 - 1 and 2^255 are not canonical.
+        let mut p = p_minus_one;
+        p[0] = 0xed;
+        assert!(x25519_is_non_canonical(&p));
+        let mut below_high_bit = [0xff; 32];
+        below_high_bit[31] = 0x7f;
+        assert!(x25519_is_non_canonical(&below_high_bit));
+        let mut high_bit = [0; 32];
+        high_bit[31] = 0x80;
+        assert!(x25519_is_non_canonical(&high_bit));
+
+        // Encodings of the wrong length are left to the agreement to reject.
+        assert!(!x25519_is_non_canonical(&[0xff; 31]));
+        assert!(!x25519_is_non_canonical(&[0xff; 33]));
+    }
+
+    #[test]
+    fn x25519_sender_rejects_non_canonical_recipient_key() {
+        // The base point u = 9 is a valid recipient public key of large order. Adding p, or
+        // setting the high bit, gives encodings that decode to the same point but which the
+        // recipient would never produce for its own key.
+        let mut canonical = [0; 32];
+        canonical[0] = 9;
+        let mut plus_p = [0xff; 32];
+        plus_p[0] = 9 + 0xed;
+        plus_p[31] = 0x7f;
+        let mut high_bit = canonical;
+        high_bit[31] |= 0x80;
+
+        let suites: &[&dyn Hpke] = &[
+            DH_KEM_X25519_HKDF_SHA256_AES_128,
+            DH_KEM_X25519_HKDF_SHA256_AES_256,
+            DH_KEM_X25519_HKDF_SHA256_CHACHA20_POLY1305,
+        ];
+        for suite in suites {
+            assert!(
+                suite
+                    .setup_sealer(b"info", &HpkePublicKey(canonical.to_vec()))
+                    .is_ok()
+            );
+            for encoding in [plus_p, high_bit] {
+                let err = suite
+                    .setup_sealer(b"info", &HpkePublicKey(encoding.to_vec()))
+                    .unwrap_err();
+                assert!(matches!(err, Error::General(_)), "{err:?}");
+            }
         }
     }
 }
@@ -1255,7 +1375,7 @@ mod rfc_tests {
 
     /// Confirm open/seal operations work using the test vectors from [RFC 9180 Appendix A].
     ///
-    /// [RFC 9180 Appendix A]: https://www.rfc-editor.org/rfc/rfc9180#TestVectors
+    /// [RFC 9180 Appendix A]: https://www.rfc-editor.org/info/rfc9180#TestVectors
     #[test]
     fn check_test_vectors() {
         for (idx, vec) in test_vectors().into_iter().enumerate() {
