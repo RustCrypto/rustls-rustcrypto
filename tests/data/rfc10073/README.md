@@ -9,5 +9,7 @@ its base64 fields.
 |---|---|
 | `message.hex` | `m`, the message of all test cases |
 | `public-key.hex` | `pk` |
+| `private-key-pkcs8.hex` | `sk_pkcs8` |
+| `certificate.hex` | `x5c`, a self-signed certificate of `pk` |
 | `signature.hex` | `s`, over `m` with an empty context |
 | `signature-with-context.hex` | `sWithContext`, over `m` with the context of the RFC |

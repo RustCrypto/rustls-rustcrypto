@@ -78,7 +78,11 @@ pub fn any_supported_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>
         .or_else(|_| any_ecdsa_type(der))
         .or_else(|_| any_eddsa_type(der));
     #[cfg(feature = "ml-dsa")]
-    let key = key.or_else(|_| self::mldsa::any_mldsa_type(der));
+    let key = key
+        .or_else(|_| {
+            self::composite::MlDsa65Ed25519SigningKey::try_from(der).map(|x| Arc::new(x) as _)
+        })
+        .or_else(|_| self::mldsa::any_mldsa_type(der));
     key
 }
 
@@ -103,6 +107,8 @@ pub fn any_eddsa_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>, ru
     Ed25519SigningKey::try_from(der).map(|x| Arc::new(x) as _)
 }
 
+#[cfg(feature = "ml-dsa")]
+pub mod composite;
 pub mod ecdsa;
 pub mod eddsa;
 #[cfg(feature = "ml-dsa")]
