@@ -14,10 +14,10 @@ pub static TLS13_CHACHA20_POLY1305_SHA256: SupportedCipherSuite =
 pub(crate) static TLS13_CHACHA20_POLY1305_SHA256_INTERNAL: &Tls13CipherSuite = &Tls13CipherSuite {
     common: CipherSuiteCommon {
         suite: CipherSuite::TLS13_CHACHA20_POLY1305_SHA256,
-        hash_provider: hash::SHA256,
+        hash_provider: &hash::SHA256,
         confidentiality_limit: u64::MAX,
     },
-    hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(hmac::SHA256),
+    hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(&hmac::HMAC_SHA256),
     aead_alg: &aead::chacha20::Chacha20Poly1305,
     quic: Some(&quic::KeyBuilder::<chacha20poly1305::ChaCha20Poly1305> {
         header_protection: quic::HeaderProtection::ChaCha20,
@@ -34,10 +34,10 @@ pub static TLS13_AES_256_GCM_SHA384: SupportedCipherSuite =
 pub(crate) static TLS13_AES_256_GCM_SHA384_INTERNAL: &Tls13CipherSuite = &Tls13CipherSuite {
     common: CipherSuiteCommon {
         suite: CipherSuite::TLS13_AES_256_GCM_SHA384,
-        hash_provider: hash::SHA384,
+        hash_provider: &hash::SHA384,
         confidentiality_limit: 1 << 24,
     },
-    hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(hmac::SHA384),
+    hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(&hmac::HMAC_SHA384),
     aead_alg: &aead::gcm::Tls13Aes256Gcm,
     quic: Some(&quic::KeyBuilder::<aes_gcm::Aes256Gcm> {
         header_protection: quic::HeaderProtection::Aes256,
@@ -54,10 +54,10 @@ pub static TLS13_AES_128_GCM_SHA256: SupportedCipherSuite =
 pub(crate) static TLS13_AES_128_GCM_SHA256_INTERNAL: &Tls13CipherSuite = &Tls13CipherSuite {
     common: CipherSuiteCommon {
         suite: CipherSuite::TLS13_AES_128_GCM_SHA256,
-        hash_provider: hash::SHA256,
+        hash_provider: &hash::SHA256,
         confidentiality_limit: 1 << 24,
     },
-    hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(hmac::SHA256),
+    hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(&hmac::HMAC_SHA256),
     aead_alg: &aead::gcm::Tls13Aes128Gcm,
     quic: Some(&quic::KeyBuilder::<aes_gcm::Aes128Gcm> {
         header_protection: quic::HeaderProtection::Aes128,
