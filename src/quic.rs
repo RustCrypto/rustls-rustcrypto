@@ -276,6 +276,10 @@ where
         Box::new(HeaderProtectionKey::new(self.header_protection, key))
     }
 
+    fn fips(&self) -> bool {
+        crate::fips()
+    }
+
     fn aead_key_len(&self) -> usize {
         A::key_size()
     }

@@ -21,6 +21,10 @@ macro_rules! impl_hash {
                     hash::Output::new($ty::digest(data).as_slice())
                 }
 
+                fn fips(&self) -> bool {
+                    crate::fips()
+                }
+
                 fn output_len(&self) -> usize {
                     <$ty as OutputSizeUser>::output_size()
                 }

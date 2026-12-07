@@ -196,3 +196,15 @@ fn tls12_signature_schemes_match_the_ring_provider() {
         }
     }
 }
+
+#[test]
+fn no_part_of_the_provider_claims_fips_mode() {
+    let provider = rustls_rustcrypto::default_provider();
+
+    assert!(!provider.fips());
+    assert!(provider.cipher_suites.iter().all(|suite| !suite.fips()));
+    assert!(provider.kx_groups.iter().all(|group| !group.fips()));
+    assert!(!provider.signature_verification_algorithms.fips());
+    assert!(!provider.secure_random.fips());
+    assert!(!provider.key_provider.fips());
+}

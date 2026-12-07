@@ -63,6 +63,10 @@ macro_rules! impl_gcm_tls13 {
                 fn key_len(&self) -> usize {
                     $aead::key_size()
                 }
+                fn fips(&self) -> bool {
+                    crate::fips()
+                }
+
                 fn extract_keys(
                     &self,
                     key: AeadKey,
@@ -149,6 +153,10 @@ macro_rules! impl_gcm_tls12 {
                         fixed_iv_len:       TLS12_GCM_SALT_LEN,
                         explicit_nonce_len: TLS12_GCM_EXPLICIT_NONCE_LEN,
                     }
+                }
+
+                fn fips(&self) -> bool {
+                    crate::fips()
                 }
 
                 fn extract_keys(

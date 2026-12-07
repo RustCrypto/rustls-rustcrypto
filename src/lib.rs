@@ -75,6 +75,10 @@ impl SecureRandom for RustCrypto {
             .try_fill_bytes(buf)
             .map_err(|_| GetRandomFailed)
     }
+
+    fn fips(&self) -> bool {
+        fips()
+    }
 }
 
 impl KeyProvider for RustCrypto {
@@ -83,6 +87,10 @@ impl KeyProvider for RustCrypto {
         key_der: PrivateKeyDer<'static>,
     ) -> Result<Arc<dyn SigningKey>, Error> {
         sign::any_supported_type(&Zeroizing::new(key_der))
+    }
+
+    fn fips(&self) -> bool {
+        fips()
     }
 }
 

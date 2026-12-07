@@ -36,6 +36,10 @@ impl Tls13AeadAlgorithm for Chacha20Poly1305 {
         chacha20poly1305::ChaCha20Poly1305::key_size()
     }
 
+    fn fips(&self) -> bool {
+        false // not FIPS approved
+    }
+
     fn extract_keys(
         &self,
         key: AeadKey,
@@ -61,6 +65,10 @@ impl Tls12AeadAlgorithm for Chacha20Poly1305 {
             fixed_iv_len: 12,
             explicit_nonce_len: 0,
         }
+    }
+
+    fn fips(&self) -> bool {
+        false // not FIPS approved
     }
 
     fn extract_keys(

@@ -24,6 +24,10 @@ macro_rules! impl_hmac {
                     ))
                 }
 
+                fn fips(&self) -> bool {
+                    crate::fips()
+                }
+
                 fn hash_output_len(&self) -> usize {
                     $ty::output_size()
                 }
