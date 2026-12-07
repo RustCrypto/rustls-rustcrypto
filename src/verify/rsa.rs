@@ -1,9 +1,13 @@
 use paste::paste;
 use pki_types::{AlgorithmIdentifier, InvalidSignature, SignatureVerificationAlgorithm, alg_id};
 use rsa::pkcs1::DecodeRsaPublicKey;
+use rsa::traits::PublicKeyParts;
 use rsa::{PublicKey, pkcs1v15, pss};
 use sha2::{Sha256, Sha384, Sha512};
 use signature::Verifier;
+
+/// The smallest modulus accepted, as in aws-lc-rs and ring. The `rsa` crate bounds it above.
+pub(crate) const MIN_MODULUS_BITS: u32 = 2048;
 
 macro_rules! impl_generic_rsa_verifer {
     (
@@ -34,6 +38,9 @@ macro_rules! impl_generic_rsa_verifer {
                     signature: &[u8],
                 ) -> Result<(), InvalidSignature> {
                         let public_key = PublicKey::from_pkcs1_der(public_key).map_err(|_| InvalidSignature)?;
+                        if public_key.n().bit_width() < MIN_MODULUS_BITS {
+                            return Err(InvalidSignature);
+                        }
                         let signature = <$signature>::try_from(signature).map_err(|_| InvalidSignature)?;
                         <$verifying_key>::new(public_key)
                             .verify(message, &signature)

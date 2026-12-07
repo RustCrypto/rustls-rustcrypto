@@ -5,6 +5,7 @@ use pkcs8::DecodePrivateKey;
 use pki_types::PrivateKeyDer;
 use rsa::PrivateKey;
 use rsa::pkcs1::DecodeRsaPrivateKey;
+use rsa::traits::PublicKeyParts;
 use rustls::sign::{Signer, SigningKey};
 use rustls::{SignatureAlgorithm, SignatureScheme};
 use sha2::{Sha256, Sha384, Sha512};
@@ -34,7 +35,13 @@ impl TryFrom<&PrivateKeyDer<'_>> for RsaSigningKey {
             _ => Err("not supported".into()),
         };
 
-        pkey.map(Self).map_err(rustls::Error::General)
+        let pkey = pkey.map_err(rustls::Error::General)?;
+        if pkey.n().bit_width() < crate::verify::rsa::MIN_MODULUS_BITS {
+            return Err(rustls::Error::General(
+                "RSA keys below 2048 bits are not supported".into(),
+            ));
+        }
+        Ok(Self(pkey))
     }
 }
 
