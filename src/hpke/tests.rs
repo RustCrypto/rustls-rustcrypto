@@ -113,7 +113,7 @@ fn failed_open_does_not_consume_sequence() {
 fn seq_num_does_not_wrap() {
     let max_seq_num = (1u128 << (NONCE_LEN * 8)) - 1;
     let mut ks = KeySchedule::<AES_128_KEY_LEN> {
-        aead: &aead::AES_128_GCM,
+        aead: Aead::Aes128Gcm,
         key: AeadKey([0u8; AES_128_KEY_LEN]),
         base_nonce: [0u8; NONCE_LEN],
         seq_num: max_seq_num,
@@ -127,7 +127,7 @@ fn seal_at_the_sequence_limit_fails_without_advancing() {
     let max_seq_num = (1u128 << (NONCE_LEN * 8)) - 1;
     let mut sealer = Sealer::<AES_128_KEY_LEN, 32> {
         key_schedule: KeySchedule {
-            aead: &aead::AES_128_GCM,
+            aead: Aead::Aes128Gcm,
             key: AeadKey([0u8; AES_128_KEY_LEN]),
             base_nonce: [0u8; NONCE_LEN],
             seq_num: max_seq_num,
@@ -143,7 +143,7 @@ fn open_at_the_sequence_limit_fails_without_advancing() {
     let max_seq_num = (1u128 << (NONCE_LEN * 8)) - 1;
     let mut opener = Opener::<AES_128_KEY_LEN, 32> {
         key_schedule: KeySchedule {
-            aead: &aead::AES_128_GCM,
+            aead: Aead::Aes128Gcm,
             key: AeadKey([0u8; AES_128_KEY_LEN]),
             base_nonce: [0u8; NONCE_LEN],
             seq_num: max_seq_num,
@@ -153,7 +153,7 @@ fn open_at_the_sequence_limit_fails_without_advancing() {
     // Seal directly: the HPKE sealer refuses to produce a ciphertext at this
     // sequence. With an all-zero base nonce, the nonce equals the sequence number
     // encoded as 12 bytes. At the maximum sequence, every byte is 0xff.
-    let key = aead::LessSafeKey::new(&aead::AES_128_GCM, &[0u8; AES_128_KEY_LEN]).unwrap();
+    let key = AeadCipher::new(Aead::Aes128Gcm, &[0u8; AES_128_KEY_LEN]).unwrap();
     let mut ciphertext = b"message".to_vec();
     key.seal_in_place_append_tag([0xff; NONCE_LEN], b"aad", &mut ciphertext)
         .unwrap();

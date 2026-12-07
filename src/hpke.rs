@@ -2,6 +2,11 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt::{self, Debug, Formatter};
 
+use aead::{AeadInOut, KeyInit};
+use aes_gcm::{Aes128Gcm, Aes256Gcm};
+use chacha20poly1305::ChaCha20Poly1305;
+use crypto_common::Generate;
+
 use rustls::Error;
 use rustls::crypto::hpke::{
     EncapsulatedSecret, Hpke, HpkeOpener, HpkePrivateKey, HpkePublicKey, HpkeSealer, HpkeSuite,
@@ -9,7 +14,7 @@ use rustls::crypto::hpke::{
 use rustls::crypto::tls13::{Hkdf, HkdfExpander, HkdfUsingHmac, expand};
 use rustls::internal::msgs::enums::{HpkeAead, HpkeKdf, HpkeKem};
 use rustls::internal::msgs::handshake::HpkeSymmetricCipherSuite;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::hmac;
 use crate::unspecified_err;
@@ -20,210 +25,6 @@ const NONCE_LEN: usize = 12;
 const SHA256_OUTPUT_LEN: usize = 32;
 const SHA384_OUTPUT_LEN: usize = 48;
 const SHA512_OUTPUT_LEN: usize = 64;
-
-/// The AEAD algorithms, each a type of its own in the RustCrypto crates.
-mod aead {
-    use alloc::vec::Vec;
-
-    use ::aead::{AeadInOut, KeyInit};
-    use aes_gcm::{Aes128Gcm, Aes256Gcm};
-    use chacha20poly1305::ChaCha20Poly1305;
-
-    use super::NONCE_LEN;
-
-    pub(super) enum Algorithm {
-        Aes128Gcm,
-        Aes256Gcm,
-        ChaCha20Poly1305,
-    }
-
-    pub(super) static AES_128_GCM: Algorithm = Algorithm::Aes128Gcm;
-    pub(super) static AES_256_GCM: Algorithm = Algorithm::Aes256Gcm;
-    pub(super) static CHACHA20_POLY1305: Algorithm = Algorithm::ChaCha20Poly1305;
-
-    #[allow(clippy::large_enum_variant)]
-    pub(super) enum LessSafeKey {
-        Aes128Gcm(Aes128Gcm),
-        Aes256Gcm(Aes256Gcm),
-        ChaCha20Poly1305(ChaCha20Poly1305),
-    }
-
-    impl LessSafeKey {
-        pub(super) fn new(algorithm: &Algorithm, key_bytes: &[u8]) -> Result<Self, ()> {
-            Ok(match algorithm {
-                Algorithm::Aes128Gcm => {
-                    Self::Aes128Gcm(Aes128Gcm::new_from_slice(key_bytes).map_err(|_| ())?)
-                }
-                Algorithm::Aes256Gcm => {
-                    Self::Aes256Gcm(Aes256Gcm::new_from_slice(key_bytes).map_err(|_| ())?)
-                }
-                Algorithm::ChaCha20Poly1305 => Self::ChaCha20Poly1305(
-                    ChaCha20Poly1305::new_from_slice(key_bytes).map_err(|_| ())?,
-                ),
-            })
-        }
-
-        pub(super) fn seal_in_place_append_tag(
-            &self,
-            nonce: [u8; NONCE_LEN],
-            aad: &[u8],
-            in_out: &mut Vec<u8>,
-        ) -> Result<(), ()> {
-            match self {
-                Self::Aes128Gcm(key) => key.encrypt_in_place(&nonce.into(), aad, in_out),
-                Self::Aes256Gcm(key) => key.encrypt_in_place(&nonce.into(), aad, in_out),
-                Self::ChaCha20Poly1305(key) => key.encrypt_in_place(&nonce.into(), aad, in_out),
-            }
-            .map_err(|_| ())
-        }
-
-        pub(super) fn open_in_place<'in_out>(
-            &self,
-            nonce: [u8; NONCE_LEN],
-            aad: &[u8],
-            in_out: &'in_out mut Vec<u8>,
-        ) -> Result<&'in_out mut [u8], ()> {
-            match self {
-                Self::Aes128Gcm(key) => key.decrypt_in_place(&nonce.into(), aad, in_out),
-                Self::Aes256Gcm(key) => key.decrypt_in_place(&nonce.into(), aad, in_out),
-                Self::ChaCha20Poly1305(key) => key.decrypt_in_place(&nonce.into(), aad, in_out),
-            }
-            .map_err(|_| ())?;
-            Ok(in_out)
-        }
-    }
-}
-
-/// The agreement algorithms, each a type of its own in the RustCrypto crates.
-mod agreement {
-    use alloc::boxed::Box;
-
-    use crypto_common::Generate;
-    use zeroize::Zeroizing;
-
-    #[derive(Debug, PartialEq)]
-    pub(super) enum Algorithm {
-        X25519,
-        EcdhP256,
-        EcdhP384,
-        EcdhP521,
-    }
-
-    pub(super) static X25519: Algorithm = Algorithm::X25519;
-    pub(super) static ECDH_P256: Algorithm = Algorithm::EcdhP256;
-    pub(super) static ECDH_P384: Algorithm = Algorithm::EcdhP384;
-    pub(super) static ECDH_P521: Algorithm = Algorithm::EcdhP521;
-
-    pub(super) enum PrivateKey {
-        X25519(x25519_dalek::StaticSecret),
-        EcdhP256(p256::SecretKey),
-        EcdhP384(p384::SecretKey),
-        EcdhP521(p521::SecretKey),
-    }
-
-    impl PrivateKey {
-        pub(super) fn generate(alg: &Algorithm) -> Result<Self, ()> {
-            let mut rng = getrandom::SysRng;
-            Ok(match alg {
-                Algorithm::X25519 => {
-                    let seed = Zeroizing::new(
-                        <[u8; 32]>::try_generate_from_rng(&mut rng).map_err(|_| ())?,
-                    );
-                    Self::X25519(x25519_dalek::StaticSecret::from(*seed))
-                }
-                Algorithm::EcdhP256 => Self::EcdhP256(
-                    p256::SecretKey::try_generate_from_rng(&mut rng).map_err(|_| ())?,
-                ),
-                Algorithm::EcdhP384 => Self::EcdhP384(
-                    p384::SecretKey::try_generate_from_rng(&mut rng).map_err(|_| ())?,
-                ),
-                Algorithm::EcdhP521 => Self::EcdhP521(
-                    p521::SecretKey::try_generate_from_rng(&mut rng).map_err(|_| ())?,
-                ),
-            })
-        }
-
-        /// Parses a private key of exactly the length RFC 9180 serializes it to.
-        pub(super) fn from_private_key(alg: &Algorithm, key_bytes: &[u8]) -> Result<Self, ()> {
-            Ok(match alg {
-                Algorithm::X25519 => {
-                    let seed = Zeroizing::new(<[u8; 32]>::try_from(key_bytes).map_err(|_| ())?);
-                    Self::X25519(x25519_dalek::StaticSecret::from(*seed))
-                }
-                Algorithm::EcdhP256 => Self::EcdhP256(
-                    p256::SecretKey::from_bytes(key_bytes.try_into().map_err(|_| ())?)
-                        .map_err(|_| ())?,
-                ),
-                Algorithm::EcdhP384 => Self::EcdhP384(
-                    p384::SecretKey::from_bytes(key_bytes.try_into().map_err(|_| ())?)
-                        .map_err(|_| ())?,
-                ),
-                Algorithm::EcdhP521 => Self::EcdhP521(
-                    p521::SecretKey::from_bytes(key_bytes.try_into().map_err(|_| ())?)
-                        .map_err(|_| ())?,
-                ),
-            })
-        }
-
-        pub(super) fn compute_public_key(&self) -> Box<[u8]> {
-            match self {
-                Self::X25519(key) => Box::from(x25519_dalek::PublicKey::from(key).to_bytes()),
-                Self::EcdhP256(key) => key.public_key().to_sec1_bytes(),
-                Self::EcdhP384(key) => key.public_key().to_sec1_bytes(),
-                Self::EcdhP521(key) => key.public_key().to_sec1_bytes(),
-            }
-        }
-
-        pub(super) fn as_be_bytes(&self) -> Zeroizing<Box<[u8]>> {
-            Zeroizing::new(match self {
-                Self::X25519(key) => Box::from(key.as_bytes().as_slice()),
-                Self::EcdhP256(key) => Box::from(Zeroizing::new(key.to_bytes()).as_slice()),
-                Self::EcdhP384(key) => Box::from(Zeroizing::new(key.to_bytes()).as_slice()),
-                Self::EcdhP521(key) => Box::from(Zeroizing::new(key.to_bytes()).as_slice()),
-            })
-        }
-    }
-
-    pub(super) fn agree<R, E>(
-        my_private_key: &PrivateKey,
-        peer_public_key: &[u8],
-        error_value: E,
-        kdf: impl FnOnce(&[u8]) -> Result<R, E>,
-    ) -> Result<R, E> {
-        match my_private_key {
-            PrivateKey::X25519(key) => {
-                let Ok(peer) = <[u8; 32]>::try_from(peer_public_key) else {
-                    return Err(error_value);
-                };
-                let secret = key.diffie_hellman(&peer.into());
-                // RFC 9180, section 7.1.4: an all-zero secret, from a point of small order, is
-                // refused.
-                if !secret.was_contributory() {
-                    return Err(error_value);
-                }
-                kdf(secret.as_bytes())
-            }
-            PrivateKey::EcdhP256(key) => {
-                let Ok(peer) = p256::PublicKey::from_sec1_bytes(peer_public_key) else {
-                    return Err(error_value);
-                };
-                kdf(key.diffie_hellman(&peer).raw_secret_bytes())
-            }
-            PrivateKey::EcdhP384(key) => {
-                let Ok(peer) = p384::PublicKey::from_sec1_bytes(peer_public_key) else {
-                    return Err(error_value);
-                };
-                kdf(key.diffie_hellman(&peer).raw_secret_bytes())
-            }
-            PrivateKey::EcdhP521(key) => {
-                let Ok(peer) = p521::PublicKey::from_sec1_bytes(peer_public_key) else {
-                    return Err(error_value);
-                };
-                kdf(key.diffie_hellman(&peer).raw_secret_bytes())
-            }
-        }
-    }
-}
 
 /// Default [RFC 9180] Hybrid Public Key Encryption (HPKE) suites supported by RustCrypto cryptography.
 pub static ALL_SUPPORTED_SUITES: &[&dyn Hpke] = &[
@@ -254,7 +55,7 @@ pub static DH_KEM_P256_HKDF_SHA256_AES_128: &HpkeRustCrypto<AES_128_KEY_LEN, SHA
         },
         dh_kem: DH_KEM_P256_HKDF_SHA256,
         hkdf: RING_HKDF_HMAC_SHA256,
-        aead: &aead::AES_128_GCM,
+        aead: Aead::Aes128Gcm,
     };
 
 /// HPKE suite using ECDH P-256 for agreement, HKDF SHA-256 for key derivation and AEAD AES-256-GCM
@@ -270,7 +71,7 @@ pub static DH_KEM_P256_HKDF_SHA256_AES_256: &HpkeRustCrypto<AES_256_KEY_LEN, SHA
         },
         dh_kem: DH_KEM_P256_HKDF_SHA256,
         hkdf: RING_HKDF_HMAC_SHA256,
-        aead: &aead::AES_256_GCM,
+        aead: Aead::Aes256Gcm,
     };
 
 /// HPKE suite using ECDH P-256 for agreement, HKDF SHA-256 for key derivation, and AEAD
@@ -288,7 +89,7 @@ pub static DH_KEM_P256_HKDF_SHA256_CHACHA20_POLY1305: &HpkeRustCrypto<
     },
     dh_kem: DH_KEM_P256_HKDF_SHA256,
     hkdf: RING_HKDF_HMAC_SHA256,
-    aead: &aead::CHACHA20_POLY1305,
+    aead: Aead::ChaCha20Poly1305,
 };
 
 /// HPKE suite using ECDH P-384 for agreement, HKDF SHA-384 for key derivation, and AEAD AES-128-GCM
@@ -304,7 +105,7 @@ pub static DH_KEM_P384_HKDF_SHA384_AES_128: &HpkeRustCrypto<AES_128_KEY_LEN, SHA
         },
         dh_kem: DH_KEM_P384_HKDF_SHA384,
         hkdf: RING_HKDF_HMAC_SHA384,
-        aead: &aead::AES_128_GCM,
+        aead: Aead::Aes128Gcm,
     };
 
 /// HPKE suite using ECDH P-384 for agreement, HKDF SHA-384 for key derivation, and AEAD AES-256-GCM
@@ -320,7 +121,7 @@ pub static DH_KEM_P384_HKDF_SHA384_AES_256: &HpkeRustCrypto<AES_256_KEY_LEN, SHA
         },
         dh_kem: DH_KEM_P384_HKDF_SHA384,
         hkdf: RING_HKDF_HMAC_SHA384,
-        aead: &aead::AES_256_GCM,
+        aead: Aead::Aes256Gcm,
     };
 
 /// HPKE suite using ECDH P-384 for agreement, HKDF SHA-384 for key derivation, and AEAD
@@ -338,7 +139,7 @@ pub static DH_KEM_P384_HKDF_SHA384_CHACHA20_POLY1305: &HpkeRustCrypto<
     },
     dh_kem: DH_KEM_P384_HKDF_SHA384,
     hkdf: RING_HKDF_HMAC_SHA384,
-    aead: &aead::CHACHA20_POLY1305,
+    aead: Aead::ChaCha20Poly1305,
 };
 
 /// HPKE suite using ECDH P-521 for agreement, HKDF SHA-512 for key derivation, and AEAD AES-128-GCM
@@ -354,7 +155,7 @@ pub static DH_KEM_P521_HKDF_SHA512_AES_128: &HpkeRustCrypto<AES_128_KEY_LEN, SHA
         },
         dh_kem: DH_KEM_P521_HKDF_SHA512,
         hkdf: RING_HKDF_HMAC_SHA512,
-        aead: &aead::AES_128_GCM,
+        aead: Aead::Aes128Gcm,
     };
 
 /// HPKE suite using ECDH P-521 for agreement, HKDF SHA-512 for key derivation, and AEAD AES-256-GCM
@@ -370,7 +171,7 @@ pub static DH_KEM_P521_HKDF_SHA512_AES_256: &HpkeRustCrypto<AES_256_KEY_LEN, SHA
         },
         dh_kem: DH_KEM_P521_HKDF_SHA512,
         hkdf: RING_HKDF_HMAC_SHA512,
-        aead: &aead::AES_256_GCM,
+        aead: Aead::Aes256Gcm,
     };
 
 /// HPKE suite using ECDH P-521 for agreement, HKDF SHA-512 for key derivation, and AEAD
@@ -388,7 +189,7 @@ pub static DH_KEM_P521_HKDF_SHA512_CHACHA20_POLY1305: &HpkeRustCrypto<
     },
     dh_kem: DH_KEM_P521_HKDF_SHA512,
     hkdf: RING_HKDF_HMAC_SHA512,
-    aead: &aead::CHACHA20_POLY1305,
+    aead: Aead::ChaCha20Poly1305,
 };
 
 /// HPKE suite using ECDH X25519 for agreement, HKDF SHA-256 for key derivation, and AEAD AES-128-GCM
@@ -404,7 +205,7 @@ pub static DH_KEM_X25519_HKDF_SHA256_AES_128: &HpkeRustCrypto<AES_128_KEY_LEN, S
         },
         dh_kem: DH_KEM_X25519_HKDF_SHA256,
         hkdf: RING_HKDF_HMAC_SHA256,
-        aead: &aead::AES_128_GCM,
+        aead: Aead::Aes128Gcm,
     };
 
 /// HPKE suite using ECDH X25519 for agreement, HKDF SHA-256 for key derivation, and AEAD AES-256-GCM
@@ -420,7 +221,7 @@ pub static DH_KEM_X25519_HKDF_SHA256_AES_256: &HpkeRustCrypto<AES_256_KEY_LEN, S
         },
         dh_kem: DH_KEM_X25519_HKDF_SHA256,
         hkdf: RING_HKDF_HMAC_SHA256,
-        aead: &aead::AES_256_GCM,
+        aead: Aead::Aes256Gcm,
     };
 
 /// HPKE suite using ECDH X25519 for agreement, HKDF SHA-256 for key derivation, and AEAD
@@ -438,7 +239,7 @@ pub static DH_KEM_X25519_HKDF_SHA256_CHACHA20_POLY1305: &HpkeRustCrypto<
     },
     dh_kem: DH_KEM_X25519_HKDF_SHA256,
     hkdf: RING_HKDF_HMAC_SHA256,
-    aead: &aead::CHACHA20_POLY1305,
+    aead: Aead::ChaCha20Poly1305,
 };
 
 /// `HpkeRustCrypto` holds the concrete instantiations of the algorithms specified by the [HpkeSuite].
@@ -446,7 +247,7 @@ pub struct HpkeRustCrypto<const KEY_SIZE: usize, const KDF_SIZE: usize> {
     suite: HpkeSuite,
     dh_kem: &'static DhKem<KDF_SIZE>,
     hkdf: &'static HkdfUsingHmac<'static>,
-    aead: &'static aead::Algorithm,
+    aead: Aead,
 }
 
 impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeRustCrypto<KEY_SIZE, KDF_SIZE> {
@@ -633,7 +434,7 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeSealer for Sealer<KEY_SIZ
         //   self.IncrementSeq()
         //   return ct
 
-        let sealing_key = aead::LessSafeKey::new(self.key_schedule.aead, &self.key_schedule.key.0)
+        let sealing_key = AeadCipher::new(self.key_schedule.aead, &self.key_schedule.key.0)
             .map_err(unspecified_err)?;
 
         let nonce = self.key_schedule.compute_nonce();
@@ -690,7 +491,7 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeOpener for Opener<KEY_SIZ
         //   self.IncrementSeq()
         //   return pt
 
-        let opening_key = aead::LessSafeKey::new(self.key_schedule.aead, &self.key_schedule.key.0)
+        let opening_key = AeadCipher::new(self.key_schedule.aead, &self.key_schedule.key.0)
             .map_err(unspecified_err)?;
 
         let mut in_out_buffer = Vec::from(ciphertext);
@@ -718,7 +519,7 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> Debug for Opener<KEY_SIZE, KD
 /// [0]: https://www.rfc-editor.org/info/rfc9180#section-4.1
 struct DhKem<const KDF_SIZE: usize> {
     id: HpkeKem,
-    agreement_algorithm: &'static agreement::Algorithm,
+    agreement_algorithm: Curve,
     key_generator:
         &'static (dyn Fn() -> Result<(HpkePublicKey, HpkePrivateKey), Error> + Send + Sync),
     hkdf: &'static HkdfUsingHmac<'static>,
@@ -735,8 +536,7 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
         // def Encap(pkR):
         //   skE, pkE = GenerateKeyPair()
 
-        let sk_e =
-            agreement::PrivateKey::generate(self.agreement_algorithm).map_err(unspecified_err)?;
+        let sk_e = SecretKey::generate(self.agreement_algorithm).map_err(unspecified_err)?;
         self.encap_impl(recipient, sk_e)
     }
 
@@ -749,7 +549,7 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
         test_only_ske: &[u8],
     ) -> Result<(KemSharedSecret<KDF_SIZE>, EncapsulatedSecret), Error> {
         // For test contexts only, we accept a static sk_e as an argument.
-        let sk_e = agreement::PrivateKey::from_private_key(self.agreement_algorithm, test_only_ske)
+        let sk_e = SecretKey::from_private_key(self.agreement_algorithm, test_only_ske)
             .map_err(key_rejected_err)?;
         self.encap_impl(recipient, sk_e)
     }
@@ -757,7 +557,7 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
     fn encap_impl(
         &self,
         recipient: &HpkePublicKey,
-        sk_e: agreement::PrivateKey,
+        sk_e: SecretKey,
     ) -> Result<(KemSharedSecret<KDF_SIZE>, EncapsulatedSecret), Error> {
         // def Encap(pkR):
         //   skE, pkE = GenerateKeyPair()
@@ -783,10 +583,9 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
         let pk_r = &recipient.0;
         let kem_context = [enc.as_ref(), pk_r].concat();
 
-        let shared_secret = agreement::agree(&sk_e, pk_r, (), |dh| {
-            Ok(self.extract_and_expand(dh, &kem_context))
-        })
-        .map_err(unspecified_err)?;
+        let shared_secret = sk_e
+            .diffie_hellman(pk_r, |dh| self.extract_and_expand(dh, &kem_context))
+            .map_err(unspecified_err)?;
 
         Ok((
             KemSharedSecret(shared_secret),
@@ -813,18 +612,14 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
         //   return shared_secret
 
         let pk_e = &enc.0;
-        let sk_r = agreement::PrivateKey::from_private_key(
-            self.agreement_algorithm,
-            recipient.secret_bytes(),
-        )
-        .map_err(key_rejected_err)?;
+        let sk_r = SecretKey::from_private_key(self.agreement_algorithm, recipient.secret_bytes())
+            .map_err(key_rejected_err)?;
         let pk_rm = sk_r.compute_public_key();
         let kem_context = [&enc.0, pk_rm.as_ref()].concat();
 
-        let shared_secret = agreement::agree(&sk_r, pk_e, (), |dh| {
-            Ok(self.extract_and_expand(dh, &kem_context))
-        })
-        .map_err(unspecified_err)?;
+        let shared_secret = sk_r
+            .diffie_hellman(pk_e, |dh| self.extract_and_expand(dh, &kem_context))
+            .map_err(unspecified_err)?;
 
         Ok(KemSharedSecret(shared_secret))
     }
@@ -832,11 +627,8 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
     /// A test-only operation computing the public key corresponding to `recipient`.
     #[cfg(test)]
     fn test_only_public_key(&self, recipient: &HpkePrivateKey) -> Result<HpkePublicKey, Error> {
-        let sk_r = agreement::PrivateKey::from_private_key(
-            self.agreement_algorithm,
-            recipient.secret_bytes(),
-        )
-        .map_err(key_rejected_err)?;
+        let sk_r = SecretKey::from_private_key(self.agreement_algorithm, recipient.secret_bytes())
+            .map_err(key_rejected_err)?;
         let pk_rm = sk_r.compute_public_key();
         Ok(HpkePublicKey(pk_rm.as_ref().to_vec()))
     }
@@ -863,28 +655,28 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
 
 static DH_KEM_P256_HKDF_SHA256: &DhKem<SHA256_OUTPUT_LEN> = &DhKem {
     id: HpkeKem::DHKEM_P256_HKDF_SHA256,
-    agreement_algorithm: &agreement::ECDH_P256,
-    key_generator: &|| generate_p_curve_key_pair(&agreement::ECDH_P256),
+    agreement_algorithm: Curve::P256,
+    key_generator: &|| generate_p_curve_key_pair(Curve::P256),
     hkdf: RING_HKDF_HMAC_SHA256,
 };
 
 static DH_KEM_P384_HKDF_SHA384: &DhKem<SHA384_OUTPUT_LEN> = &DhKem {
     id: HpkeKem::DHKEM_P384_HKDF_SHA384,
-    agreement_algorithm: &agreement::ECDH_P384,
-    key_generator: &|| generate_p_curve_key_pair(&agreement::ECDH_P384),
+    agreement_algorithm: Curve::P384,
+    key_generator: &|| generate_p_curve_key_pair(Curve::P384),
     hkdf: RING_HKDF_HMAC_SHA384,
 };
 
 static DH_KEM_P521_HKDF_SHA512: &DhKem<SHA512_OUTPUT_LEN> = &DhKem {
     id: HpkeKem::DHKEM_P521_HKDF_SHA512,
-    agreement_algorithm: &agreement::ECDH_P521,
-    key_generator: &|| generate_p_curve_key_pair(&agreement::ECDH_P521),
+    agreement_algorithm: Curve::P521,
+    key_generator: &|| generate_p_curve_key_pair(Curve::P521),
     hkdf: RING_HKDF_HMAC_SHA512,
 };
 
 static DH_KEM_X25519_HKDF_SHA256: &DhKem<SHA256_OUTPUT_LEN> = &DhKem {
     id: HpkeKem::DHKEM_X25519_HKDF_SHA256,
-    agreement_algorithm: &agreement::X25519,
+    agreement_algorithm: Curve::X25519,
     key_generator: &generate_x25519_key_pair,
     hkdf: RING_HKDF_HMAC_SHA256,
 };
@@ -892,48 +684,34 @@ static DH_KEM_X25519_HKDF_SHA256: &DhKem<SHA256_OUTPUT_LEN> = &DhKem {
 /// Generate a NIST P-256, P-384 or P-521 key pair expressed as a raw big-endian fixed-length
 /// integer.
 ///
-/// We must disambiguate the [`AsBigEndian`] trait in-use and this function uses
-/// [`AsBigEndian<EcPrivateKeyBin>`], which does not support [`agreement::X25519`].
 /// For generating X25519 keys see [`generate_x25519_key_pair`].
-fn generate_p_curve_key_pair(
-    alg: &'static agreement::Algorithm,
-) -> Result<(HpkePublicKey, HpkePrivateKey), Error> {
-    // We only initialize DH KEM instances that use this function as a key generator
-    // for non-X25519 algorithms. Debug assert this just in case since `AsBigEndian<EcPrivateKeyBin>`
-    // will panic for this algorithm.
-    debug_assert_ne!(alg, &agreement::X25519);
+fn generate_p_curve_key_pair(alg: Curve) -> Result<(HpkePublicKey, HpkePrivateKey), Error> {
     let (public_key, private_key) = generate_key_pair(alg)?;
-    let raw_private_key = private_key.as_be_bytes();
+    let raw_private_key = private_key.to_bytes();
     Ok((
         public_key,
         HpkePrivateKey::from(raw_private_key.as_ref().to_vec()),
     ))
 }
 
-/// Generate a X25519 key pair expressed as a raw big-endian fixed-length
-/// integer.
+/// Generate a X25519 key pair expressed as the 32 bytes of RFC 7748.
 ///
-/// We must disambiguate the [`AsBigEndian`] trait in-use and this function uses
-/// [`AsBigEndian<Curve25519SeedBin>`], which only supports [`agreement::X25519`].
-/// For generating P-256, P-384 and P-512 keys see [`generate_p_curve_key_pair`].
+/// For generating P-256, P-384 and P-521 keys see [`generate_p_curve_key_pair`].
 fn generate_x25519_key_pair() -> Result<(HpkePublicKey, HpkePrivateKey), Error> {
-    let (public_key, private_key) = generate_key_pair(&agreement::X25519)?;
-    let raw_private_key = private_key.as_be_bytes();
+    let (public_key, private_key) = generate_key_pair(Curve::X25519)?;
+    let raw_private_key = private_key.to_bytes();
     Ok((
         public_key,
         HpkePrivateKey::from(raw_private_key.as_ref().to_vec()),
     ))
 }
 
-fn generate_key_pair(
-    alg: &'static agreement::Algorithm,
-) -> Result<(HpkePublicKey, agreement::PrivateKey), Error> {
-    let private_key = agreement::PrivateKey::generate(alg).map_err(unspecified_err)?;
+fn generate_key_pair(alg: Curve) -> Result<(HpkePublicKey, SecretKey), Error> {
+    let private_key = SecretKey::generate(alg).map_err(unspecified_err)?;
     let public_key = HpkePublicKey(private_key.compute_public_key().as_ref().to_vec());
     Ok((public_key, private_key))
 }
 
-/// KeySchedule holds the derived AEAD key, base nonce, and seq number
 /// Whether `encoding` is a well-formed but non-canonical X25519 public key.
 ///
 /// A 32 byte encoding is non-canonical when its little-endian value is at least
@@ -951,9 +729,10 @@ fn x25519_is_non_canonical(encoding: &[u8]) -> bool {
     encoding.len() == P.len() && encoding.iter().rev().ge(P.iter().rev())
 }
 
+/// KeySchedule holds the derived AEAD key, base nonce, and seq number
 /// common to both a [Sealer] and [Opener].
 struct KeySchedule<const KEY_SIZE: usize> {
-    aead: &'static aead::Algorithm,
+    aead: Aead,
     key: AeadKey<KEY_SIZE>,
     base_nonce: [u8; NONCE_LEN],
     seq_num: u128,
@@ -1152,13 +931,181 @@ fn key_rejected_err(_e: ()) -> Error {
     Error::General("key rejected".into())
 }
 
-// The `cipher::chacha::KEY_LEN` const is not exported, so we copy it here:
-// https://github.com/aws/aws-lc-rs/blob/0186ef7bb1a4d7e140bae8074a9871f49afedf1b/aws-lc-rs/src/cipher/chacha.rs#L13
 const CHACHA_KEY_LEN: usize = 32;
 
 static RING_HKDF_HMAC_SHA256: &HkdfUsingHmac<'static> = &HkdfUsingHmac(&hmac::HMAC_SHA256);
 static RING_HKDF_HMAC_SHA384: &HkdfUsingHmac<'static> = &HkdfUsingHmac(&hmac::HMAC_SHA384);
 static RING_HKDF_HMAC_SHA512: &HkdfUsingHmac<'static> = &HkdfUsingHmac(&hmac::HMAC_SHA512);
+
+// The RustCrypto crates have a type per AEAD, where aws-lc-rs has one `aead::Algorithm`.
+#[derive(Clone, Copy)]
+enum Aead {
+    Aes128Gcm,
+    Aes256Gcm,
+    ChaCha20Poly1305,
+}
+
+#[allow(clippy::large_enum_variant)]
+enum AeadCipher {
+    Aes128Gcm(Aes128Gcm),
+    Aes256Gcm(Aes256Gcm),
+    ChaCha20Poly1305(ChaCha20Poly1305),
+}
+
+impl AeadCipher {
+    fn new(algorithm: Aead, key_bytes: &[u8]) -> Result<Self, ()> {
+        Ok(match algorithm {
+            Aead::Aes128Gcm => {
+                Self::Aes128Gcm(Aes128Gcm::new_from_slice(key_bytes).map_err(|_| ())?)
+            }
+            Aead::Aes256Gcm => {
+                Self::Aes256Gcm(Aes256Gcm::new_from_slice(key_bytes).map_err(|_| ())?)
+            }
+            Aead::ChaCha20Poly1305 => {
+                Self::ChaCha20Poly1305(ChaCha20Poly1305::new_from_slice(key_bytes).map_err(|_| ())?)
+            }
+        })
+    }
+
+    fn seal_in_place_append_tag(
+        &self,
+        nonce: [u8; NONCE_LEN],
+        aad: &[u8],
+        in_out: &mut Vec<u8>,
+    ) -> Result<(), ()> {
+        match self {
+            Self::Aes128Gcm(key) => key.encrypt_in_place(&nonce.into(), aad, in_out),
+            Self::Aes256Gcm(key) => key.encrypt_in_place(&nonce.into(), aad, in_out),
+            Self::ChaCha20Poly1305(key) => key.encrypt_in_place(&nonce.into(), aad, in_out),
+        }
+        .map_err(|_| ())
+    }
+
+    fn open_in_place<'in_out>(
+        &self,
+        nonce: [u8; NONCE_LEN],
+        aad: &[u8],
+        in_out: &'in_out mut Vec<u8>,
+    ) -> Result<&'in_out mut [u8], ()> {
+        match self {
+            Self::Aes128Gcm(key) => key.decrypt_in_place(&nonce.into(), aad, in_out),
+            Self::Aes256Gcm(key) => key.decrypt_in_place(&nonce.into(), aad, in_out),
+            Self::ChaCha20Poly1305(key) => key.decrypt_in_place(&nonce.into(), aad, in_out),
+        }
+        .map_err(|_| ())?;
+        Ok(in_out)
+    }
+}
+
+// The RustCrypto crates have a type per curve, where aws-lc-rs has one `agreement::Algorithm`.
+#[derive(Clone, Copy)]
+enum Curve {
+    X25519,
+    P256,
+    P384,
+    P521,
+}
+
+enum SecretKey {
+    X25519(x25519_dalek::StaticSecret),
+    P256(p256::SecretKey),
+    P384(p384::SecretKey),
+    P521(p521::SecretKey),
+}
+
+impl SecretKey {
+    fn generate(curve: Curve) -> Result<Self, ()> {
+        let mut rng = getrandom::SysRng;
+        Ok(match curve {
+            Curve::X25519 => {
+                let seed =
+                    Zeroizing::new(<[u8; 32]>::try_generate_from_rng(&mut rng).map_err(|_| ())?);
+                Self::X25519(x25519_dalek::StaticSecret::from(*seed))
+            }
+            Curve::P256 => {
+                Self::P256(p256::SecretKey::try_generate_from_rng(&mut rng).map_err(|_| ())?)
+            }
+            Curve::P384 => {
+                Self::P384(p384::SecretKey::try_generate_from_rng(&mut rng).map_err(|_| ())?)
+            }
+            Curve::P521 => {
+                Self::P521(p521::SecretKey::try_generate_from_rng(&mut rng).map_err(|_| ())?)
+            }
+        })
+    }
+
+    /// Parses a private key of exactly the length RFC 9180 serializes it to.
+    fn from_private_key(curve: Curve, key_bytes: &[u8]) -> Result<Self, ()> {
+        Ok(match curve {
+            Curve::X25519 => {
+                let seed = Zeroizing::new(<[u8; 32]>::try_from(key_bytes).map_err(|_| ())?);
+                Self::X25519(x25519_dalek::StaticSecret::from(*seed))
+            }
+            Curve::P256 => Self::P256(
+                p256::SecretKey::from_bytes(key_bytes.try_into().map_err(|_| ())?)
+                    .map_err(|_| ())?,
+            ),
+            Curve::P384 => Self::P384(
+                p384::SecretKey::from_bytes(key_bytes.try_into().map_err(|_| ())?)
+                    .map_err(|_| ())?,
+            ),
+            Curve::P521 => Self::P521(
+                p521::SecretKey::from_bytes(key_bytes.try_into().map_err(|_| ())?)
+                    .map_err(|_| ())?,
+            ),
+        })
+    }
+
+    fn compute_public_key(&self) -> Box<[u8]> {
+        match self {
+            Self::X25519(key) => Box::from(x25519_dalek::PublicKey::from(key).to_bytes()),
+            Self::P256(key) => key.public_key().to_sec1_bytes(),
+            Self::P384(key) => key.public_key().to_sec1_bytes(),
+            Self::P521(key) => key.public_key().to_sec1_bytes(),
+        }
+    }
+
+    fn to_bytes(&self) -> Zeroizing<Box<[u8]>> {
+        Zeroizing::new(match self {
+            Self::X25519(key) => Box::from(key.as_bytes().as_slice()),
+            Self::P256(key) => Box::from(Zeroizing::new(key.to_bytes()).as_slice()),
+            Self::P384(key) => Box::from(Zeroizing::new(key.to_bytes()).as_slice()),
+            Self::P521(key) => Box::from(Zeroizing::new(key.to_bytes()).as_slice()),
+        })
+    }
+
+    /// Passes the Diffie-Hellman secret with `peer_public_key` to `kdf`.
+    fn diffie_hellman<R>(
+        &self,
+        peer_public_key: &[u8],
+        kdf: impl FnOnce(&[u8]) -> R,
+    ) -> Result<R, ()> {
+        Ok(match self {
+            Self::X25519(key) => {
+                let peer = <[u8; 32]>::try_from(peer_public_key).map_err(|_| ())?;
+                let secret = key.diffie_hellman(&peer.into());
+                // RFC 9180, section 7.1.4: an all-zero secret, from a point of small order, is
+                // refused.
+                if !secret.was_contributory() {
+                    return Err(());
+                }
+                kdf(secret.as_bytes())
+            }
+            Self::P256(key) => {
+                let peer = p256::PublicKey::from_sec1_bytes(peer_public_key).map_err(|_| ())?;
+                kdf(key.diffie_hellman(&peer).raw_secret_bytes())
+            }
+            Self::P384(key) => {
+                let peer = p384::PublicKey::from_sec1_bytes(peer_public_key).map_err(|_| ())?;
+                kdf(key.diffie_hellman(&peer).raw_secret_bytes())
+            }
+            Self::P521(key) => {
+                let peer = p521::PublicKey::from_sec1_bytes(peer_public_key).map_err(|_| ())?;
+                kdf(key.diffie_hellman(&peer).raw_secret_bytes())
+            }
+        })
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
