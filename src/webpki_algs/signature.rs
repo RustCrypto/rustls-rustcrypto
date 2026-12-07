@@ -23,6 +23,7 @@ const FIELD_BYTES: usize = 66;
 pub(crate) struct EcdsaVerificationAlgorithm<K, S, D> {
     /// The length of a field element of the curve.
     field_bytes: usize,
+    #[allow(clippy::type_complexity)]
     parameters: PhantomData<fn() -> (K, S, D)>,
 }
 
@@ -69,7 +70,6 @@ macro_rules! ecdsa {
             }
         }
 
-        #[allow(clippy::type_complexity)]
         pub(crate) static $name: EcdsaVerificationAlgorithm<
             $curve::ecdsa::VerifyingKey,
             $curve::ecdsa::DerSignature,
