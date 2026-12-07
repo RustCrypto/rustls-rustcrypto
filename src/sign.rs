@@ -83,7 +83,8 @@ pub fn any_supported_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>
             self::composite::MlDsa65Ed25519SigningKey::try_from(der).map(|x| Arc::new(x) as _)
         })
         .or_else(|_| self::mldsa::any_mldsa_type(der));
-    key
+    // Every decoder was tried, so the error of the last one would blame the wrong algorithm.
+    key.map_err(|_| rustls::Error::General("the private key has no supported format".into()))
 }
 
 /// Extract any supported ECDSA key from the given DER input.

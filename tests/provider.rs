@@ -1,4 +1,5 @@
 use rustls::crypto::{CryptoProvider, aws_lc_rs, ring};
+use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{CipherSuite, NamedGroup, SignatureScheme, SupportedCipherSuite};
 
 fn cipher_suites(provider: &CryptoProvider) -> Vec<CipherSuite> {
@@ -167,5 +168,20 @@ fn tls12_signature_schemes_match_the_ring_provider() {
         {
             assert_eq!(ours.sign, theirs.sign, "{:?}", ours.common.suite);
         }
+    }
+}
+
+#[test]
+fn unsupported_private_key_error_blames_no_algorithm() {
+    let der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(vec![0x30, 0x00]));
+    let error = rustls_rustcrypto::provider()
+        .key_provider
+        .load_private_key(der)
+        .err()
+        .unwrap()
+        .to_string();
+
+    for algorithm in ["RSA", "ECDSA", "ED25519", "ML-DSA"] {
+        assert!(!error.contains(algorithm), "{error}");
     }
 }
