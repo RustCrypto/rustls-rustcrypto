@@ -56,6 +56,7 @@ x25519-dalek = { version = "3", features = ["getrandom", "static_secrets"] }
 [features]
 # The two RSA speed-ups of the local checkouts, off by default as in the crates.
 rsa-base-blinding-only = ["rsa/base-blinding-only"]
+rsa-cached-base-blinding = ["rsa/cached-base-blinding"]
 rsa-provasm = ["crypto-bigint/provasm"]
 
 # The "rustcrypto" cases measure the local checkouts with the provasm backends.

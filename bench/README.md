@@ -76,11 +76,12 @@ local checkouts and their provasm backends:
 | `ml-dsa` | `../../signatures` | `provasm-backend` |
 | `ml-kem`, `module-lattice` | `../../KEMs-next` | `provasm-backend-wipe-next` |
 | `p256`, `p384`, `primeorder`, `primefield`, `wnaf` | `../../elliptic-curves` | `provasm-backend` |
-| `rsa` | `../../rsa` | `base-blinding-only` |
+| `rsa` | `../../rsa` | `cached-base-blinding` |
 | `crypto-bigint` | `../../crypto-bigint` | `provasm-backend` |
 
 The two RSA changes are off unless asked for: `--features rsa-base-blinding-only` blinds only the
-base of a private operation, and `--features rsa-provasm` uses the verified Montgomery routines
+base of a private operation, `--features rsa-cached-base-blinding` also keeps the blinding pair
+with the key, and `--features rsa-provasm` uses the verified Montgomery routines
 on x86_64.
 
 Those checkouts depend on `../../provasm/crates` by path. All other RustCrypto

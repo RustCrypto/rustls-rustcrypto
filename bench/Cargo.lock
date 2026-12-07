@@ -523,6 +523,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hybrid-array",
  "num-traits",
+ "provasm-bigint",
  "provasm-fastmul",
  "rand_core",
  "serdect",
