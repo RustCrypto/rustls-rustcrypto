@@ -11,3 +11,12 @@ a8488a4da1f8c5bf20ba5cb0c490cc164f9cb09e3da9939229b4fea05ac5def6  ecdsa_secp384r
 f7c48a533bdf6c30af1988b27e1dc8bd39ad295ca0838b333c602ebc42c8af05  ecdsa_secp384r1_sha512_test.json
 23f2a350be743907c5e32781e1219724c7703edc2a600b511725e9e6ed3bf917  ecdsa_secp521r1_sha512_test.json
 ```
+
+The three HPKE files are from the same directory at commit
+`d5f724a21e449bbf8f142e032a6bf86884f2851c`, the commit rustls vendors them at:
+
+```
+191cac36573d996fb792298a0368e4272dd4d761dcf628593ec129b553a48a58  hpke_x25519_decrypt_test.json
+c77686bef493473500b8080dd1408260a4de63ea71dff5007576e439e8437d59  hpke_x25519_encap_test.json
+9149b05ef21c2639dbe61e25d545b0c614d300bc1b0cbc0c95ad1a6237c21caf  hpke_x25519_sequence_test.json
+```
