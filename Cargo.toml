@@ -18,7 +18,9 @@ rust-version = "1.87"
 # default features often have std breaking no_std and potentially other unwanted
 [dependencies]
 aead = { version = "0.6", default-features = false }
+aes = { version = "0.9", default-features = false }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+cbc = { version = "0.2", default-features = false, features = ["alloc", "block-padding"] }
 chacha20 = { version = "0.10", default-features = false, features = ["cipher"] }
 chacha20poly1305 = { version = "0.11", default-features = false }
 crypto-common = { version = "0.2", default-features = false }

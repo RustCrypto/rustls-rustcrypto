@@ -290,7 +290,12 @@ mod kx;
 mod pq;
 pub mod quic;
 pub mod sign;
+#[cfg(feature = "std")]
+pub(crate) mod ticketer;
 #[cfg(feature = "tls12")]
 pub(crate) mod tls12;
 pub(crate) mod tls13;
 mod verify;
+
+#[cfg(feature = "std")]
+pub use ticketer::Ticketer;
