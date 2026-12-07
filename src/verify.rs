@@ -427,7 +427,8 @@ pub static MLDSA65_ED25519_SHA512: &dyn SignatureVerificationAlgorithm =
 /// The smallest RSA modulus the algorithms named `2048_8192` accept, also for signing keys.
 pub(crate) const RSA_MIN_MODULUS_BITS: u32 = 2048;
 
-const RSA_MAX_MODULUS_BITS: u32 = 8192;
+/// The largest RSA modulus accepted, also for signing keys.
+pub(crate) const RSA_MAX_MODULUS_BITS: u32 = 8192;
 
 // The RustCrypto crates have a type per curve and digest, where aws-lc-rs has one
 // `signature::VerificationAlgorithm` value for each combination.

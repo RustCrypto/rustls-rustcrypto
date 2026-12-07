@@ -1,6 +1,6 @@
 use alloc::boxed::Box;
 use alloc::format;
-use alloc::string::ToString;
+use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt::{self, Debug, Formatter};
@@ -11,15 +11,17 @@ use pkcs8::DecodePrivateKey;
 #[cfg(feature = "ml-dsa")]
 use pki_types::AlgorithmIdentifier;
 use pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, SubjectPublicKeyInfoDer, alg_id};
+use rsa::BoxedUint;
 use rsa::pkcs1::{DecodeRsaPrivateKey, EncodeRsaPublicKey};
-use rsa::traits::PublicKeyParts;
+use rsa::traits::{PrivateKeyParts, PublicKeyParts};
 use rsa::{Pkcs1v15Sign, Pss};
 use rustls::sign::{Signer, SigningKey, public_key_to_spki};
 use rustls::{Error, SignatureAlgorithm, SignatureScheme};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use signature::{RandomizedSigner, Signer as _};
+use zeroize::Zeroizing;
 
-use crate::verify::RSA_MIN_MODULUS_BITS;
+use crate::verify::{RSA_MAX_MODULUS_BITS, RSA_MIN_MODULUS_BITS};
 
 #[cfg(feature = "ml-dsa")]
 mod composite;
@@ -131,15 +133,11 @@ impl RsaSigningKey {
     ///
     /// # Errors
     ///
-    /// Returns an error if the key couldn't be decoded or is below 2048 bits.
+    /// Returns an error if the key couldn't be decoded or aws-lc-rs would refuse it.
     pub fn new(der: &PrivateKeyDer<'_>) -> Result<Self, Error> {
         let key_pair = match der {
-            PrivateKeyDer::Pkcs1(pkcs1) => {
-                rsa::PrivateKey::from_pkcs1_der(pkcs1.secret_pkcs1_der()).map_err(|e| e.to_string())
-            }
-            PrivateKeyDer::Pkcs8(pkcs8) => {
-                rsa::PrivateKey::from_pkcs8_der(pkcs8.secret_pkcs8_der()).map_err(|e| e.to_string())
-            }
+            PrivateKeyDer::Pkcs1(pkcs1) => rsa_key_pair_from_der(pkcs1.secret_pkcs1_der()),
+            PrivateKeyDer::Pkcs8(pkcs8) => rsa_key_pair_from_pkcs8(pkcs8.secret_pkcs8_der()),
             _ => {
                 return Err(Error::General(
                     "failed to parse RSA private key as either PKCS#1 or PKCS#8".into(),
@@ -149,13 +147,6 @@ impl RsaSigningKey {
         .map_err(|key_rejected| {
             Error::General(format!("failed to parse RSA private key: {key_rejected}"))
         })?;
-
-        // aws-lc-rs refuses a modulus below 2048 bits while parsing, and the rsa crate does not.
-        if key_pair.n().bit_width() < RSA_MIN_MODULUS_BITS {
-            return Err(Error::General(
-                "RSA keys below 2048 bits are not supported".into(),
-            ));
-        }
 
         Ok(Self {
             key: Arc::new(key_pair),
@@ -253,6 +244,61 @@ impl Debug for RsaSigner {
             .field("scheme", &self.scheme)
             .finish_non_exhaustive()
     }
+}
+
+/// Parses a PKCS#8 RSA key, refusing what `aws_lc_rs::rsa::KeyPair::from_pkcs8` refuses.
+fn rsa_key_pair_from_pkcs8(pkcs8: &[u8]) -> Result<rsa::PrivateKey, String> {
+    let info = pkcs8::PrivateKeyInfoRef::try_from(pkcs8).map_err(|e| e.to_string())?;
+    // The rsa crate also takes a key of type `id-RSASSA-PSS`.
+    if info.algorithm.oid != rsa::pkcs1::ALGORITHM_OID {
+        return Err("WrongAlgorithm".into());
+    }
+    // Checks the parameters of the algorithm identifier.
+    rsa::PrivateKey::from_pkcs8_der(pkcs8).map_err(|e| e.to_string())?;
+    rsa_key_pair_from_der(info.private_key.as_bytes())
+}
+
+/// Parses a PKCS#1 RSA key, refusing what `aws_lc_rs::rsa::KeyPair::from_der` refuses.
+fn rsa_key_pair_from_der(pkcs1: &[u8]) -> Result<rsa::PrivateKey, String> {
+    let key_pair = rsa::PrivateKey::from_pkcs1_der(pkcs1).map_err(|e| e.to_string())?;
+
+    // The rsa crate has no bounds on the modulus.
+    let bits = key_pair.n().bit_width();
+    if bits < RSA_MIN_MODULUS_BITS {
+        return Err("TooSmall".into());
+    }
+    if bits > RSA_MAX_MODULUS_BITS {
+        return Err("TooLarge".into());
+    }
+
+    // The rsa crate computes the CRT values and ignores the encoded ones.
+    let encoded = rsa::pkcs1::RsaPrivateKeyRef::try_from(pkcs1).map_err(|e| e.to_string())?;
+    let qinv = key_pair.qinv().map(|qinv| qinv.retrieve());
+    let is_consistent = is_same_integer(key_pair.dp(), encoded.exponent1.as_bytes())
+        && is_same_integer(key_pair.dq(), encoded.exponent2.as_bytes())
+        && is_same_integer(qinv.as_ref(), encoded.coefficient.as_bytes());
+    if !is_consistent {
+        return Err("InconsistentComponents".into());
+    }
+
+    Ok(key_pair)
+}
+
+fn is_same_integer(computed: Option<&BoxedUint>, encoded: &[u8]) -> bool {
+    let Some(computed) = computed else {
+        return false;
+    };
+    let computed = Zeroizing::new(computed.to_be_bytes());
+    let significant = |bytes: &[u8]| bytes.iter().skip_while(|&&b| b == 0).count();
+    let computed = computed
+        .len()
+        .checked_sub(significant(&computed))
+        .and_then(|start| computed.get(start..));
+    let encoded = encoded
+        .len()
+        .checked_sub(significant(encoded))
+        .and_then(|start| encoded.get(start..));
+    computed.is_some() && computed == encoded
 }
 
 /// A SigningKey that uses exactly one TLS-level SignatureScheme
