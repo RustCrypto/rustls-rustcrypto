@@ -215,6 +215,7 @@ impl Debug for Rfc5077Ticketer {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
