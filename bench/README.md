@@ -52,8 +52,7 @@ cargo run --release --locked --bin report -- path/to/criterion
 - The `rsa2048-key-generation` group runs only when `NOISY_BENCHMARKS` is set
   at build time, as in graviola.
 - The `tls` target takes the longest. It has 130 cases.
-- On a second machine, copy this repository and the checkouts of the patch
-  block side by side, without `.git` and `target`.
+- On a second machine, copy this repository without `.git` and `target`.
 
 ### Report
 
@@ -66,35 +65,8 @@ land in the `rustcrypto` column.
 
 ## Which RustCrypto crates are measured
 
-The `[patch.crates-io]` block of `Cargo.toml` replaces these crates with the
-local checkouts and their provasm backends:
-
-| Crate | Checkout | Branch |
-|---|---|---|
-| `aes-gcm` | `../../aeads/aes-gcm` | `provasm-backend` |
-| `curve25519-dalek`, `ed25519-dalek`, `x25519-dalek` | `../../curve25519-dalek` | `provasm-backend` |
-| `ml-dsa` | `../../signatures` | `provasm-backend` |
-| `ml-kem`, `module-lattice` | `../../KEMs-next` | `provasm-backend-wipe-next` |
-| `p256`, `p384`, `primeorder`, `primefield`, `wnaf` | `../../elliptic-curves` | `provasm-backend` |
-| `rsa` | `../../rsa` | `cached-base-blinding` |
-| `crypto-bigint` | `../../crypto-bigint` | `provasm-backend` |
-
-The two RSA changes are off unless asked for: `--features rsa-base-blinding-only` blinds only the
-base of a private operation, `--features rsa-cached-base-blinding` also keeps the blinding pair
-with the key, and `--features rsa-provasm` uses the verified Montgomery routines
-on x86_64.
-
-Those checkouts depend on `../../provasm/crates` by path. All other RustCrypto
-crates come from crates.io at the versions of `Cargo.lock`. The lock file holds
-`crypto-bigint` 0.7.11. graviola's own lock file pins 0.7.8, which doubles the
-P-256 times.
-
-To measure the crates.io releases, remove the `[patch.crates-io]` block and run
-`cargo update -p aes-gcm -p p256 -p p384 -p primeorder -p primefield -p wnaf`.
-Restore the block and `Cargo.lock` afterwards.
-
-The patch applies to the whole graph, so the provider in the `tls` target runs
-on the same patched crates.
+On this branch every RustCrypto crate comes from crates.io at the versions of `Cargo.lock`.
+The branch `provasm-provider` measures local checkouts with the provasm backends instead.
 
 ## Limits
 
