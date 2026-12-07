@@ -6,91 +6,13 @@ use rustls::crypto::{ActiveKeyExchange, GetRandomFailed, SharedSecret, Supported
 use rustls::ffdhe_groups::FfdheGroup;
 use rustls::{Error, NamedGroup, PeerMisbehaved};
 
-/// The agreement algorithms, each a type of its own in the RustCrypto crates.
-mod agreement {
-    use alloc::boxed::Box;
-
-    use super::Generate;
-
-    #[derive(Clone, Copy)]
-    pub(super) enum Algorithm {
-        X25519,
-        EcdhP256,
-        EcdhP384,
-    }
-
-    pub(super) enum EphemeralPrivateKey {
-        X25519(x25519_dalek::StaticSecret),
-        EcdhP256(p256::ecdh::EphemeralSecret),
-        EcdhP384(p384::ecdh::EphemeralSecret),
-    }
-
-    impl EphemeralPrivateKey {
-        pub(super) fn generate(algorithm: Algorithm) -> Result<Self, ()> {
-            let mut rng = getrandom::SysRng;
-            Ok(match algorithm {
-                Algorithm::X25519 => {
-                    let seed = <[u8; 32]>::try_generate_from_rng(&mut rng).map_err(|_| ())?;
-                    Self::X25519(x25519_dalek::StaticSecret::from(seed))
-                }
-                Algorithm::EcdhP256 => Self::EcdhP256(
-                    p256::ecdh::EphemeralSecret::try_generate_from_rng(&mut rng).map_err(|_| ())?,
-                ),
-                Algorithm::EcdhP384 => Self::EcdhP384(
-                    p384::ecdh::EphemeralSecret::try_generate_from_rng(&mut rng).map_err(|_| ())?,
-                ),
-            })
-        }
-
-        pub(super) fn compute_public_key(&self) -> Box<[u8]> {
-            match self {
-                Self::X25519(priv_key) => {
-                    Box::from(x25519_dalek::PublicKey::from(priv_key).to_bytes())
-                }
-                Self::EcdhP256(priv_key) => p256::PublicKey::from(priv_key).to_sec1_bytes(),
-                Self::EcdhP384(priv_key) => p384::PublicKey::from(priv_key).to_sec1_bytes(),
-            }
-        }
-
-        /// Returns the shared secret with `peer`, or an error if `peer` is not a valid key
-        /// or the secret is all zero.
-        pub(super) fn agree_ephemeral(
-            self,
-            peer: &[u8],
-        ) -> Result<rustls::crypto::SharedSecret, ()> {
-            match self {
-                Self::X25519(priv_key) => {
-                    let peer: [u8; 32] = peer.try_into().map_err(|_| ())?;
-                    let secret = priv_key.diffie_hellman(&peer.into());
-                    // RFC 8446, section 7.4.2: an all-zero secret, from a point of small
-                    // order, is refused.
-                    if !secret.was_contributory() {
-                        return Err(());
-                    }
-                    Ok(secret.as_ref().into())
-                }
-                Self::EcdhP256(priv_key) => {
-                    let peer = p256::PublicKey::from_sec1_bytes(peer).map_err(|_| ())?;
-                    let secret = priv_key.diffie_hellman(&peer);
-                    Ok(secret.raw_secret_bytes().as_slice().into())
-                }
-                Self::EcdhP384(priv_key) => {
-                    let peer = p384::PublicKey::from_sec1_bytes(peer).map_err(|_| ())?;
-                    let secret = priv_key.diffie_hellman(&peer);
-                    Ok(secret.raw_secret_bytes().as_slice().into())
-                }
-            }
-        }
-    }
-}
-
 /// A key-exchange group supported by the RustCrypto crates.
 struct KxGroup {
     /// The IANA "TLS Supported Groups" name of the group
     name: NamedGroup,
 
-    /// The corresponding agreement::Algorithm
-    agreement_algorithm: agreement::Algorithm,
+    /// The corresponding agreement algorithm
+    agreement_algorithm: Algorithm,
 
     /// Whether the algorithm is allowed by FIPS
     ///
@@ -115,8 +37,8 @@ struct KxGroup {
 
 impl SupportedKxGroup for KxGroup {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-        let priv_key = agreement::EphemeralPrivateKey::generate(self.agreement_algorithm)
-            .map_err(|_| GetRandomFailed)?;
+        let priv_key =
+            EphemeralPrivateKey::generate(self.agreement_algorithm).map_err(|_| GetRandomFailed)?;
 
         let pub_key = priv_key.compute_public_key();
 
@@ -150,7 +72,7 @@ impl fmt::Debug for KxGroup {
 /// Ephemeral ECDH on curve25519 (see RFC7748)
 pub static X25519: &dyn SupportedKxGroup = &KxGroup {
     name: NamedGroup::X25519,
-    agreement_algorithm: agreement::Algorithm::X25519,
+    agreement_algorithm: Algorithm::X25519,
 
     // "Curves that are included in SP 800-186 but not included in SP 800-56Arev3 are
     //  not approved for key agreement. E.g., the ECDH X25519 and X448 key agreement
@@ -165,7 +87,7 @@ pub static X25519: &dyn SupportedKxGroup = &KxGroup {
 /// Ephemeral ECDH on secp256r1 (aka NIST-P256)
 pub static SECP256R1: &dyn SupportedKxGroup = &KxGroup {
     name: NamedGroup::secp256r1,
-    agreement_algorithm: agreement::Algorithm::EcdhP256,
+    agreement_algorithm: Algorithm::EcdhP256,
     fips_allowed: true,
     pub_key_validator: uncompressed_point,
 };
@@ -173,7 +95,7 @@ pub static SECP256R1: &dyn SupportedKxGroup = &KxGroup {
 /// Ephemeral ECDH on secp384r1 (aka NIST-P384)
 pub static SECP384R1: &dyn SupportedKxGroup = &KxGroup {
     name: NamedGroup::secp384r1,
-    agreement_algorithm: agreement::Algorithm::EcdhP384,
+    agreement_algorithm: Algorithm::EcdhP384,
     fips_allowed: true,
     pub_key_validator: uncompressed_point,
 };
@@ -189,7 +111,7 @@ fn uncompressed_point(point: &[u8]) -> bool {
 /// our private key, and our public key.
 struct KeyExchange {
     name: NamedGroup,
-    priv_key: agreement::EphemeralPrivateKey,
+    priv_key: EphemeralPrivateKey,
     pub_key: Box<[u8]>,
     pub_key_validator: fn(&[u8]) -> bool,
 }
@@ -217,6 +139,73 @@ impl ActiveKeyExchange for KeyExchange {
     /// Return the public key being used.
     fn pub_key(&self) -> &[u8] {
         self.pub_key.as_ref()
+    }
+}
+
+// The RustCrypto crates have a type per curve, where aws-lc-rs has one `agreement::Algorithm`.
+#[derive(Clone, Copy)]
+enum Algorithm {
+    X25519,
+    EcdhP256,
+    EcdhP384,
+}
+
+enum EphemeralPrivateKey {
+    X25519(x25519_dalek::StaticSecret),
+    EcdhP256(p256::ecdh::EphemeralSecret),
+    EcdhP384(p384::ecdh::EphemeralSecret),
+}
+
+impl EphemeralPrivateKey {
+    fn generate(algorithm: Algorithm) -> Result<Self, ()> {
+        let mut rng = getrandom::SysRng;
+        Ok(match algorithm {
+            Algorithm::X25519 => {
+                let seed = <[u8; 32]>::try_generate_from_rng(&mut rng).map_err(|_| ())?;
+                Self::X25519(x25519_dalek::StaticSecret::from(seed))
+            }
+            Algorithm::EcdhP256 => Self::EcdhP256(
+                p256::ecdh::EphemeralSecret::try_generate_from_rng(&mut rng).map_err(|_| ())?,
+            ),
+            Algorithm::EcdhP384 => Self::EcdhP384(
+                p384::ecdh::EphemeralSecret::try_generate_from_rng(&mut rng).map_err(|_| ())?,
+            ),
+        })
+    }
+
+    fn compute_public_key(&self) -> Box<[u8]> {
+        match self {
+            Self::X25519(priv_key) => Box::from(x25519_dalek::PublicKey::from(priv_key).to_bytes()),
+            Self::EcdhP256(priv_key) => p256::PublicKey::from(priv_key).to_sec1_bytes(),
+            Self::EcdhP384(priv_key) => p384::PublicKey::from(priv_key).to_sec1_bytes(),
+        }
+    }
+
+    /// Returns the shared secret with `peer`, or an error if `peer` is not a valid key
+    /// or the secret is all zero.
+    fn agree_ephemeral(self, peer: &[u8]) -> Result<rustls::crypto::SharedSecret, ()> {
+        match self {
+            Self::X25519(priv_key) => {
+                let peer: [u8; 32] = peer.try_into().map_err(|_| ())?;
+                let secret = priv_key.diffie_hellman(&peer.into());
+                // RFC 8446, section 7.4.2: an all-zero secret, from a point of small
+                // order, is refused.
+                if !secret.was_contributory() {
+                    return Err(());
+                }
+                Ok(secret.as_ref().into())
+            }
+            Self::EcdhP256(priv_key) => {
+                let peer = p256::PublicKey::from_sec1_bytes(peer).map_err(|_| ())?;
+                let secret = priv_key.diffie_hellman(&peer);
+                Ok(secret.raw_secret_bytes().as_slice().into())
+            }
+            Self::EcdhP384(priv_key) => {
+                let peer = p384::PublicKey::from_sec1_bytes(peer).map_err(|_| ())?;
+                let secret = priv_key.diffie_hellman(&peer);
+                Ok(secret.raw_secret_bytes().as_slice().into())
+            }
+        }
     }
 }
 
