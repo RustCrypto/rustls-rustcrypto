@@ -1,5 +1,5 @@
-use rustls::crypto::WebPkiSupportedAlgorithms;
 use rustls::SignatureScheme;
+use rustls::crypto::WebPkiSupportedAlgorithms;
 
 #[cfg(any(feature = "p256", feature = "p384"))]
 use self::ecdsa::*;
